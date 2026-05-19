@@ -1,0 +1,1769 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DebtFlow — Smart Debt Tracker</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,300&family=DM+Serif+Display:ital@0;1&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+/* ── DESIGN TOKENS ─────────────────────────────── */
+:root{
+  --bg:#0a0e1a;--bg2:#0f1525;
+  --surface:rgba(255,255,255,0.04);--surface2:rgba(255,255,255,0.07);
+  --border:rgba(255,255,255,0.08);--border2:rgba(255,255,255,0.14);
+  --text:#f0f4ff;--text2:rgba(240,244,255,0.55);--text3:rgba(240,244,255,0.30);
+  --accent:#7c6ff7;--accent2:#a78bfa;--accent-glow:rgba(124,111,247,0.35);
+  --green:#34d399;--green-glow:rgba(52,211,153,0.25);
+  --red:#f87171;--red-glow:rgba(248,113,113,0.25);
+  --yellow:#fbbf24;--blue:#60a5fa;
+  --radius:20px;--radius-sm:12px;--sidebar-w:260px;
+  --shadow:0 8px 32px rgba(0,0,0,0.4);--shadow-lg:0 20px 60px rgba(0,0,0,0.5);
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+html{scroll-behavior:smooth;}
+body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;overflow-x:hidden;}
+
+/* ── AMBIENT ────────────────────────────────────── */
+body::before{content:'';position:fixed;top:-200px;left:-200px;width:600px;height:600px;background:radial-gradient(circle,rgba(124,111,247,0.12) 0%,transparent 70%);pointer-events:none;z-index:0;animation:drift1 18s ease-in-out infinite alternate;}
+body::after{content:'';position:fixed;bottom:-150px;right:-100px;width:500px;height:500px;background:radial-gradient(circle,rgba(52,211,153,0.08) 0%,transparent 70%);pointer-events:none;z-index:0;animation:drift2 22s ease-in-out infinite alternate;}
+@keyframes drift1{from{transform:translate(0,0);}to{transform:translate(60px,40px);}}
+@keyframes drift2{from{transform:translate(0,0);}to{transform:translate(-40px,-60px);}}
+
+/* ═══════════════════════════════════════════════════
+   AUTH SCREEN
+═══════════════════════════════════════════════════ */
+#authScreen{
+  position:fixed;inset:0;z-index:1000;
+  display:flex;align-items:center;justify-content:center;
+  background:var(--bg);
+}
+#authScreen.hidden{display:none;}
+
+.auth-card{
+  background:rgba(15,21,37,0.92);
+  backdrop-filter:blur(32px);
+  border:1px solid var(--border2);
+  border-radius:28px;
+  padding:40px;
+  width:420px;max-width:92vw;
+  box-shadow:var(--shadow-lg);
+  animation:authIn 0.5s cubic-bezier(0.4,0,0.2,1);
+  position:relative;z-index:1;
+}
+@keyframes authIn{from{opacity:0;transform:translateY(30px) scale(0.96);}to{opacity:1;transform:translateY(0) scale(1);}}
+
+.auth-logo{display:flex;align-items:center;gap:12px;justify-content:center;margin-bottom:28px;}
+.auth-logo-icon{width:44px;height:44px;background:linear-gradient(135deg,var(--accent),var(--accent2));border-radius:13px;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 20px var(--accent-glow);}
+.auth-logo-icon .mi{font-size:22px;color:#fff;}
+.auth-logo-name{font-family:'DM Serif Display',serif;font-size:26px;}
+.auth-logo-name span{color:var(--accent2);}
+
+.auth-tabs{display:flex;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);padding:4px;margin-bottom:28px;}
+.auth-tab{flex:1;padding:9px;border-radius:9px;border:none;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;background:none;color:var(--text2);transition:all 0.2s;}
+.auth-tab.active{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;box-shadow:0 4px 14px var(--accent-glow);}
+
+.auth-form-group{margin-bottom:16px;}
+.auth-label{display:block;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.8px;color:var(--text2);margin-bottom:7px;}
+.auth-input{width:100%;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);padding:12px 16px;color:var(--text);font-family:inherit;font-size:14px;outline:none;transition:all 0.2s;}
+.auth-input:focus{border-color:var(--accent);background:var(--surface2);box-shadow:0 0 0 3px var(--accent-glow);}
+.auth-input::placeholder{color:var(--text3);}
+.auth-input.err{border-color:var(--red);box-shadow:0 0 0 3px var(--red-glow);}
+
+.auth-btn{width:100%;padding:13px;background:linear-gradient(135deg,var(--accent),var(--accent2));border:none;border-radius:var(--radius-sm);color:#fff;font-family:inherit;font-size:15px;font-weight:700;cursor:pointer;transition:all 0.25s;box-shadow:0 4px 18px var(--accent-glow);margin-top:6px;display:flex;align-items:center;justify-content:center;gap:8px;}
+.auth-btn:hover{transform:translateY(-2px);box-shadow:0 8px 28px var(--accent-glow);}
+.auth-btn:disabled{opacity:0.6;cursor:not-allowed;transform:none;}
+
+.auth-divider{display:flex;align-items:center;gap:12px;margin:20px 0;color:var(--text3);font-size:12px;}
+.auth-divider::before,.auth-divider::after{content:'';flex:1;height:1px;background:var(--border);}
+
+.auth-google-btn{width:100%;padding:12px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text);font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;transition:all 0.2s;display:flex;align-items:center;justify-content:center;gap:10px;}
+.auth-google-btn:hover{background:var(--surface2);border-color:var(--border2);}
+.auth-google-btn svg{width:18px;height:18px;}
+
+.auth-error{background:rgba(248,113,113,0.1);border:1px solid rgba(248,113,113,0.3);border-radius:var(--radius-sm);padding:10px 14px;font-size:13px;color:var(--red);margin-bottom:16px;display:none;}
+.auth-error.show{display:block;animation:shake 0.4s cubic-bezier(0.4,0,0.2,1);}
+@keyframes shake{0%,100%{transform:translateX(0);}25%{transform:translateX(-6px);}75%{transform:translateX(6px);}}
+
+.auth-success{background:rgba(52,211,153,0.1);border:1px solid rgba(52,211,153,0.3);border-radius:var(--radius-sm);padding:10px 14px;font-size:13px;color:var(--green);margin-bottom:16px;display:none;}
+.auth-success.show{display:block;}
+
+.forgot-link{text-align:center;margin-top:14px;font-size:13px;color:var(--text2);}
+.forgot-link a{color:var(--accent2);cursor:pointer;text-decoration:none;}
+.forgot-link a:hover{text-decoration:underline;}
+
+/* ── SPINNER ─────────────────────────────────────── */
+.spinner{width:18px;height:18px;border:2px solid rgba(255,255,255,0.3);border-top-color:#fff;border-radius:50%;animation:spin 0.7s linear infinite;display:inline-block;}
+@keyframes spin{to{transform:rotate(360deg);}}
+
+/* ── LOADING OVERLAY ─────────────────────────────── */
+#globalLoader{position:fixed;inset:0;z-index:999;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;transition:opacity 0.4s;}
+#globalLoader.fade{opacity:0;pointer-events:none;}
+#globalLoader.gone{display:none;}
+.loader-logo{font-family:'DM Serif Display',serif;font-size:32px;}
+.loader-logo span{color:var(--accent2);}
+.loader-bar{width:200px;height:3px;background:var(--surface2);border-radius:99px;overflow:hidden;}
+.loader-bar-fill{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent2));border-radius:99px;animation:loadFill 1.8s cubic-bezier(0.4,0,0.2,1) infinite;}
+@keyframes loadFill{0%{width:0;margin-left:0;}60%{width:100%;margin-left:0;}100%{width:0;margin-left:100%;}}
+
+/* ═══════════════════════════════════════════════════
+   MAIN APP
+═══════════════════════════════════════════════════ */
+#appShell{display:none;}
+#appShell.visible{display:flex;min-height:100vh;position:relative;z-index:1;}
+
+/* ── SIDEBAR ─────────────────────────────────────── */
+.sidebar{width:var(--sidebar-w);background:rgba(15,21,37,0.88);backdrop-filter:blur(24px);border-right:1px solid var(--border);display:flex;flex-direction:column;padding:24px 14px;position:fixed;top:0;left:0;height:100vh;z-index:100;overflow-y:auto;}
+.logo{display:flex;align-items:center;gap:10px;padding:0 8px 24px;border-bottom:1px solid var(--border);margin-bottom:20px;}
+.logo-icon{width:38px;height:38px;background:linear-gradient(135deg,var(--accent),var(--accent2));border-radius:10px;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 16px var(--accent-glow);}
+.logo-icon .mi{font-size:20px;color:#fff;}
+.logo-name{font-family:'DM Serif Display',serif;font-size:22px;}
+.logo-name span{color:var(--accent2);}
+
+/* sync status dot */
+.sync-dot{width:8px;height:8px;border-radius:50%;margin-left:auto;flex-shrink:0;}
+.sync-dot.synced{background:var(--green);box-shadow:0 0 6px var(--green);}
+.sync-dot.syncing{background:var(--yellow);animation:pulse 1s infinite;}
+.sync-dot.error{background:var(--red);}
+@keyframes pulse{0%,100%{opacity:1;}50%{opacity:0.4;};}
+
+.user-card{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);padding:12px 14px;margin-bottom:20px;cursor:pointer;transition:background 0.2s;}
+.user-card:hover{background:var(--surface2);}
+.user-avatar{width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,var(--accent),#c084fc);display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;color:#fff;flex-shrink:0;}
+.user-info p{font-size:11px;color:var(--text2);}
+.user-info h4{font-size:13px;font-weight:600;margin-top:1px;}
+
+nav{flex:1;display:flex;flex-direction:column;gap:2px;}
+.nav-section{font-size:10px;font-weight:600;letter-spacing:1.2px;text-transform:uppercase;color:var(--text3);padding:10px 10px 4px;}
+.nav-item{display:flex;align-items:center;gap:12px;padding:10px 13px;border-radius:var(--radius-sm);cursor:pointer;transition:all 0.2s cubic-bezier(0.4,0,0.2,1);color:var(--text2);font-size:14px;font-weight:500;text-decoration:none;border:1px solid transparent;}
+.nav-item:hover{background:var(--surface2);color:var(--text);border-color:var(--border);transform:translateX(2px);}
+.nav-item.active{background:rgba(124,111,247,0.15);color:var(--accent2);border-color:rgba(124,111,247,0.25);box-shadow:0 0 20px rgba(124,111,247,0.1);}
+.nav-item .mi{font-size:20px;}
+.nav-badge{margin-left:auto;background:var(--red);color:#fff;font-size:10px;font-weight:700;padding:2px 7px;border-radius:20px;min-width:20px;text-align:center;}
+.nav-badge.g{background:var(--green);color:#0a1a12;}
+.sidebar-footer{border-top:1px solid var(--border);padding-top:12px;margin-top:auto;display:flex;flex-direction:column;gap:2px;}
+
+/* ── MAIN ────────────────────────────────────────── */
+.main{margin-left:var(--sidebar-w);flex:1;display:flex;flex-direction:column;min-height:100vh;}
+.topbar{display:flex;align-items:center;gap:14px;padding:16px 28px;background:rgba(10,14,26,0.6);backdrop-filter:blur(16px);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:50;}
+.topbar-title h1{font-family:'DM Serif Display',serif;font-size:23px;letter-spacing:-0.5px;}
+.topbar-title p{font-size:12px;color:var(--text2);margin-top:1px;}
+.topbar-actions{margin-left:auto;display:flex;align-items:center;gap:9px;}
+.search-bar{display:flex;align-items:center;gap:9px;background:var(--surface);border:1px solid var(--border);border-radius:50px;padding:8px 16px;transition:all 0.25s;width:210px;}
+.search-bar:focus-within{border-color:var(--accent);background:var(--surface2);box-shadow:0 0 0 3px var(--accent-glow);width:255px;}
+.search-bar input{background:none;border:none;outline:none;color:var(--text);font-family:inherit;font-size:14px;width:100%;}
+.search-bar .mi{font-size:17px;color:var(--text3);}
+.icon-btn{width:38px;height:38px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);display:flex;align-items:center;justify-content:center;cursor:pointer;transition:all 0.2s;color:var(--text2);position:relative;}
+.icon-btn:hover{background:var(--surface2);color:var(--text);}
+.icon-btn .badge{position:absolute;top:-4px;right:-4px;width:16px;height:16px;background:var(--red);border-radius:50%;font-size:9px;font-weight:700;color:#fff;display:flex;align-items:center;justify-content:center;border:2px solid var(--bg);}
+.btn{display:inline-flex;align-items:center;gap:7px;padding:9px 18px;border-radius:50px;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer;border:none;transition:all 0.25s cubic-bezier(0.4,0,0.2,1);}
+.btn-primary{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;box-shadow:0 4px 18px var(--accent-glow);}
+.btn-primary:hover{transform:translateY(-2px);box-shadow:0 8px 28px var(--accent-glow);}
+.btn-ghost{background:var(--surface);color:var(--text2);border:1px solid var(--border);}
+.btn-ghost:hover{background:var(--surface2);color:var(--text);}
+.btn-danger{background:rgba(248,113,113,0.12);color:var(--red);border:1px solid rgba(248,113,113,0.25);}
+.btn-danger:hover{background:rgba(248,113,113,0.22);}
+.btn-success{background:rgba(52,211,153,0.12);color:var(--green);border:1px solid rgba(52,211,153,0.25);}
+.btn-success:hover{background:rgba(52,211,153,0.22);}
+
+/* ── CONTENT + PAGES ─────────────────────────────── */
+.content{padding:24px 28px;flex:1;}
+.page{display:none;}
+.page.active{display:block;animation:pageIn 0.38s cubic-bezier(0.4,0,0.2,1);}
+@keyframes pageIn{from{opacity:0;transform:translateY(14px);}to{opacity:1;transform:translateY(0);}}
+
+/* ── GLASS CARD ──────────────────────────────────── */
+.glass-card{background:rgba(255,255,255,0.04);backdrop-filter:blur(20px);border:1px solid var(--border);border-radius:var(--radius);transition:all 0.3s cubic-bezier(0.4,0,0.2,1);}
+.glass-card:hover{border-color:var(--border2);background:rgba(255,255,255,0.056);}
+
+/* ── STAT CARDS ──────────────────────────────────── */
+.stat-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-bottom:20px;}
+.stat-card{padding:20px 22px;position:relative;overflow:hidden;}
+.stat-card::before{content:'';position:absolute;top:-25px;right:-25px;width:100px;height:100px;border-radius:50%;opacity:0.12;}
+.sc-green{border-color:rgba(52,211,153,0.2);}.sc-green::before{background:var(--green);}
+.sc-red{border-color:rgba(248,113,113,0.2);}.sc-red::before{background:var(--red);}
+.sc-yellow{border-color:rgba(251,191,36,0.2);}.sc-yellow::before{background:var(--yellow);}
+.sc-blue{border-color:rgba(96,165,250,0.2);}.sc-blue::before{background:var(--blue);}
+.sc-purple{border-color:rgba(124,111,247,0.2);cursor:pointer;}.sc-purple::before{background:var(--accent);}
+.sc-purple:hover{border-color:rgba(124,111,247,0.4);transform:translateY(-2px);box-shadow:0 6px 24px rgba(124,111,247,0.15);}
+.stat-card-link{display:flex;align-items:center;gap:4px;font-size:11px;color:var(--accent2);margin-top:4px;transition:gap 0.2s;}
+.sc-purple:hover .stat-card-link{gap:8px;}
+.stat-card-link .mi{font-size:14px;}
+.stat-label{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.8px;color:var(--text2);margin-bottom:9px;display:flex;align-items:center;gap:6px;}
+.dot{width:7px;height:7px;border-radius:50%;}
+.stat-value{font-family:'DM Serif Display',serif;font-size:28px;line-height:1;margin-bottom:7px;background:linear-gradient(135deg,var(--text),rgba(240,244,255,0.75));-webkit-background-clip:text;-webkit-text-fill-color:transparent;}
+.stat-sub{font-size:12px;color:var(--text2);display:flex;align-items:center;gap:5px;}
+.pill{display:inline-flex;align-items:center;font-size:11px;font-weight:600;padding:2px 9px;border-radius:20px;}
+.pg{background:rgba(52,211,153,0.15);color:var(--green);}
+.pr{background:rgba(248,113,113,0.15);color:var(--red);}
+.py{background:rgba(251,191,36,0.15);color:var(--yellow);}
+.pb{background:rgba(96,165,250,0.15);color:var(--blue);}
+.pp{background:rgba(124,111,247,0.15);color:var(--accent2);}
+
+/* ── LAYOUTS ─────────────────────────────────────── */
+.dash-grid{display:grid;grid-template-columns:1fr 330px;gap:18px;margin-bottom:18px;}
+.dash-grid-a{display:grid;grid-template-columns:1fr 290px;gap:18px;margin-bottom:18px;}
+.analytics-top{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:18px;}
+
+/* ── CHART ───────────────────────────────────────── */
+.chart-card{padding:22px;}
+.chart-header{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:20px;}
+.chart-title{font-size:15px;font-weight:600;}
+.chart-sub{font-size:12px;color:var(--text2);margin-top:2px;}
+.chart-legend{display:flex;gap:12px;}
+.legend-item{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text2);}
+.legend-dot{width:7px;height:7px;border-radius:50%;}
+.chart-wrap{position:relative;height:195px;}
+canvas{width:100%!important;height:100%!important;}
+
+/* ── ACTIVITY ────────────────────────────────────── */
+.activity-card{padding:22px;}
+.section-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;}
+.section-title{font-size:15px;font-weight:600;}
+.see-all{font-size:13px;color:var(--accent2);cursor:pointer;text-decoration:none;transition:opacity 0.2s;}
+.see-all:hover{opacity:0.7;}
+.activity-item{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--border);transition:all 0.2s;}
+.activity-item:last-child{border-bottom:none;padding-bottom:0;}
+.activity-item:hover{padding-left:4px;}
+.avatar{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;flex-shrink:0;position:relative;}
+.avatar-status{position:absolute;bottom:0;right:0;width:10px;height:10px;border-radius:50%;border:2px solid var(--bg2);}
+.s-online{background:var(--green);}.s-away{background:var(--yellow);}.s-off{background:var(--text3);}
+.activity-info{flex:1;}
+.activity-name{font-size:14px;font-weight:600;}
+.activity-desc{font-size:12px;color:var(--text2);margin-top:1px;}
+.activity-amount{text-align:right;}
+.amount-value{font-size:14px;font-weight:700;}
+.av-pos{color:var(--green);}.av-neg{color:var(--red);}
+.amount-date{font-size:11px;color:var(--text3);margin-top:1px;}
+
+/* ── DONUT ───────────────────────────────────────── */
+.donut-card{padding:22px;display:flex;flex-direction:column;}
+.donut-wrap{position:relative;width:145px;height:145px;margin:0 auto 16px;}
+.donut-center{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;pointer-events:none;}
+.donut-center p{font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:0.8px;}
+.donut-center h3{font-family:'DM Serif Display',serif;font-size:18px;margin-top:2px;}
+.donut-legend{display:flex;flex-direction:column;gap:8px;}
+.dli{display:flex;align-items:center;justify-content:space-between;font-size:13px;}
+.dli .label{display:flex;align-items:center;gap:7px;color:var(--text2);}
+.dli .val{font-weight:600;}
+.legend-bar{width:10px;height:10px;border-radius:3px;}
+
+/* ── PROGRESS ────────────────────────────────────── */
+.progress-bar{height:5px;background:var(--surface2);border-radius:99px;overflow:hidden;margin-top:9px;}
+.progress-fill{height:100%;border-radius:99px;transition:width 1.2s cubic-bezier(0.4,0,0.2,1);position:relative;overflow:hidden;}
+.progress-fill::after{content:'';position:absolute;top:0;left:-100%;width:100%;height:100%;background:linear-gradient(90deg,transparent,rgba(255,255,255,0.3),transparent);animation:shimmer 2.4s infinite;}
+@keyframes shimmer{to{left:200%;}}
+
+/* ── NET CARD ────────────────────────────────────── */
+.net-card{padding:24px;background:linear-gradient(135deg,rgba(124,111,247,0.12),rgba(52,211,153,0.06));border-color:rgba(124,111,247,0.22);margin-bottom:18px;}
+.net-card-inner{display:flex;align-items:center;justify-content:space-between;}
+.net-label{font-size:12px;color:var(--text2);text-transform:uppercase;letter-spacing:0.8px;margin-bottom:6px;}
+.net-value{font-family:'DM Serif Display',serif;font-size:40px;line-height:1;}
+.nv-pos{color:var(--green);text-shadow:0 0 40px var(--green-glow);}
+.nv-neg{color:var(--red);text-shadow:0 0 40px var(--red-glow);}
+.net-orb{width:100px;height:100px;border-radius:50%;display:flex;align-items:center;justify-content:center;position:relative;}
+.net-orb::before{content:'';position:absolute;inset:-8px;border-radius:50%;background:conic-gradient(var(--green),var(--accent),var(--red),var(--green));animation:cog 8s linear infinite;opacity:0.22;}
+.net-orb::after{content:'';position:absolute;inset:0;border-radius:50%;background:var(--bg2);}
+@keyframes cog{to{transform:rotate(360deg);}}
+.net-orb-inner{position:relative;z-index:1;text-align:center;}
+.net-orb-inner .mi{font-size:32px;color:var(--accent2);}
+
+/* ── PEOPLE GRID ─────────────────────────────────── */
+.people-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(265px,1fr));gap:14px;}
+.person-card{padding:20px;cursor:pointer;}
+.person-card-header{display:flex;align-items:center;gap:13px;margin-bottom:14px;}
+.person-avatar{width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:700;color:#fff;flex-shrink:0;box-shadow:0 4px 14px rgba(0,0,0,0.3);}
+.person-name{font-size:15px;font-weight:600;}
+.person-rel{font-size:11px;color:var(--text2);margin-top:2px;}
+.person-amounts{display:flex;border-top:1px solid var(--border);}
+.pai{flex:1;padding:11px 0;text-align:center;}
+.pai:first-child{border-right:1px solid var(--border);}
+.pai-label{font-size:10px;text-transform:uppercase;letter-spacing:0.8px;color:var(--text3);margin-bottom:4px;}
+.pai-val{font-size:16px;font-weight:700;}
+
+/* ── TABLE ───────────────────────────────────────── */
+.table-wrap{overflow-x:auto;}
+table{width:100%;border-collapse:collapse;font-size:13px;}
+thead th{text-align:left;padding:11px 14px;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:0.8px;color:var(--text3);border-bottom:1px solid var(--border);}
+tbody tr{transition:background 0.15s;}
+tbody tr:hover{background:rgba(255,255,255,0.03);}
+tbody td{padding:12px 14px;border-bottom:1px solid var(--border);vertical-align:middle;}
+tbody tr:last-child td{border-bottom:none;}
+.td-an{display:flex;align-items:center;gap:11px;}
+.td-av{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;}
+.status-chip{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:600;padding:3px 10px;border-radius:20px;}
+.chip-active{background:rgba(96,165,250,0.12);color:var(--blue);}
+.chip-overdue{background:rgba(248,113,113,0.12);color:var(--red);}
+.chip-paid{background:rgba(52,211,153,0.12);color:var(--green);}
+.row-actions{display:flex;gap:5px;opacity:0;transition:opacity 0.2s;}
+tbody tr:hover .row-actions{opacity:1;}
+.row-btn{width:28px;height:28px;border-radius:7px;border:none;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:all 0.18s;background:var(--surface2);}
+.row-btn .mi{font-size:15px;}
+.rb-edit{color:var(--blue);}.rb-edit:hover{background:rgba(96,165,250,0.2);}
+.rb-paid{color:var(--green);}.rb-paid:hover{background:rgba(52,211,153,0.2);}
+.rb-del{color:var(--red);}.rb-del:hover{background:rgba(248,113,113,0.2);}
+
+/* ── MODAL ───────────────────────────────────────── */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.72);backdrop-filter:blur(8px);z-index:200;display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:opacity 0.3s;}
+.modal-overlay.open{opacity:1;pointer-events:all;}
+.modal{background:rgba(12,17,32,0.98);backdrop-filter:blur(32px);border:1px solid var(--border2);border-radius:24px;padding:28px;width:490px;max-width:92vw;transform:translateY(22px) scale(0.97);transition:transform 0.35s cubic-bezier(0.4,0,0.2,1);box-shadow:var(--shadow-lg);max-height:90vh;overflow-y:auto;}
+.modal-overlay.open .modal{transform:translateY(0) scale(1);}
+.modal-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:24px;}
+.modal-title{font-family:'DM Serif Display',serif;font-size:21px;}
+.modal-close{width:32px;height:32px;border-radius:9px;background:var(--surface);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--text2);transition:all 0.2s;}
+.modal-close:hover{background:var(--surface2);color:var(--text);}
+.modal-close .mi{font-size:18px;}
+.form-row{display:flex;gap:13px;}
+.form-group{display:flex;flex-direction:column;gap:6px;flex:1;margin-bottom:14px;}
+.form-label{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.7px;color:var(--text2);}
+.form-input,.form-select,.form-textarea{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px 14px;color:var(--text);font-family:inherit;font-size:14px;outline:none;transition:all 0.2s;width:100%;}
+.form-input:focus,.form-select:focus,.form-textarea:focus{border-color:var(--accent);background:var(--surface2);box-shadow:0 0 0 3px var(--accent-glow);}
+.form-select option{background:var(--bg2);}
+.form-textarea{resize:vertical;min-height:68px;}
+.form-input.err{border-color:var(--red);box-shadow:0 0 0 3px var(--red-glow);}
+.type-toggle{display:flex;gap:0;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);padding:4px;}
+.type-btn{flex:1;padding:8px 14px;border-radius:8px;border:none;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;transition:all 0.2s;background:none;color:var(--text2);}
+.tb-lent{background:rgba(52,211,153,0.18);color:var(--green);}
+.tb-borrow{background:rgba(248,113,113,0.18);color:var(--red);}
+.confirm-modal{max-width:370px;}
+.confirm-icon{width:54px;height:54px;border-radius:16px;background:rgba(248,113,113,0.12);border:1px solid rgba(248,113,113,0.25);display:flex;align-items:center;justify-content:center;margin:0 auto 16px;}
+.confirm-icon .mi{font-size:26px;color:var(--red);}
+.confirm-body{text-align:center;margin-bottom:22px;}
+.confirm-body h3{font-size:18px;font-weight:700;margin-bottom:7px;}
+.confirm-body p{font-size:13px;color:var(--text2);line-height:1.6;}
+
+/* ── DRAWER ──────────────────────────────────────── */
+.drawer-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.55);backdrop-filter:blur(6px);z-index:180;opacity:0;pointer-events:none;transition:opacity 0.3s;}
+.drawer-overlay.open{opacity:1;pointer-events:all;}
+.drawer{position:fixed;top:0;right:0;width:460px;max-width:94vw;height:100vh;background:rgba(10,14,26,0.98);backdrop-filter:blur(32px);border-left:1px solid var(--border2);z-index:190;transform:translateX(100%);transition:transform 0.38s cubic-bezier(0.4,0,0.2,1);display:flex;flex-direction:column;overflow:hidden;}
+.drawer.open{transform:translateX(0);}
+.drawer-header{padding:22px 22px 18px;border-bottom:1px solid var(--border);flex-shrink:0;position:relative;}
+.drawer-close{position:absolute;top:18px;right:18px;width:34px;height:34px;border-radius:9px;background:var(--surface);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--text2);transition:all 0.2s;}
+.drawer-close:hover{background:var(--surface2);color:var(--text);}
+.drawer-body{flex:1;overflow-y:auto;padding:22px;}
+.drawer-person-hero{display:flex;align-items:center;gap:14px;margin-bottom:20px;padding-bottom:18px;border-bottom:1px solid var(--border);}
+.drawer-avatar{width:60px;height:60px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;color:#fff;flex-shrink:0;}
+.drawer-person-name{font-family:'DM Serif Display',serif;font-size:21px;}
+.drawer-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-bottom:20px;}
+.ds{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);padding:13px;text-align:center;}
+.ds-label{font-size:10px;text-transform:uppercase;letter-spacing:0.8px;color:var(--text3);margin-bottom:4px;}
+.ds-val{font-size:17px;font-weight:700;}
+.timeline{display:flex;flex-direction:column;}
+.tl-item{display:flex;gap:12px;padding:13px 0;}
+.tl-left{display:flex;flex-direction:column;align-items:center;width:26px;flex-shrink:0;}
+.tl-dot{width:11px;height:11px;border-radius:50%;border:2px solid;flex-shrink:0;margin-top:3px;}
+.tl-line{width:2px;flex:1;background:var(--border);margin-top:3px;}
+.tl-item:last-child .tl-line{display:none;}
+.tl-content{flex:1;padding-bottom:4px;}
+.tl-header{display:flex;align-items:center;justify-content:space-between;}
+.tl-title{font-size:13px;font-weight:600;}
+.tl-amount{font-size:13px;font-weight:700;}
+.tl-desc{font-size:12px;color:var(--text2);margin-top:2px;}
+.tl-date{font-size:11px;color:var(--text3);margin-top:2px;}
+.tl-chips{display:flex;gap:5px;margin-top:5px;flex-wrap:wrap;}
+.tl-acts{display:flex;gap:5px;margin-top:7px;flex-wrap:wrap;}
+
+/* ── NOTIF ───────────────────────────────────────── */
+.notif-panel{position:fixed;top:0;right:0;width:330px;height:100vh;background:rgba(10,14,26,0.97);backdrop-filter:blur(24px);border-left:1px solid var(--border);z-index:150;transform:translateX(100%);transition:transform 0.35s cubic-bezier(0.4,0,0.2,1);padding:24px 18px;display:flex;flex-direction:column;overflow-y:auto;}
+.notif-panel.open{transform:translateX(0);}
+.notif-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;}
+.notif-title{font-size:17px;font-weight:700;}
+.notif-item{display:flex;gap:11px;padding:12px 9px;border-radius:10px;transition:background 0.15s;border-bottom:1px solid var(--border);}
+.notif-item:hover{background:var(--surface);}
+.notif-icon{width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:17px;}
+.notif-text p{font-size:12px;line-height:1.5;}
+.notif-text span{font-size:11px;color:var(--text3);margin-top:2px;display:block;}
+
+/* ── FILTER CHIPS ────────────────────────────────── */
+.filter-chips{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:16px;}
+.chip{display:inline-flex;align-items:center;gap:5px;padding:6px 13px;border-radius:50px;background:var(--surface);border:1px solid var(--border);font-size:12px;font-weight:500;cursor:pointer;transition:all 0.2s;color:var(--text2);}
+.chip:hover,.chip.active{background:rgba(124,111,247,0.15);border-color:rgba(124,111,247,0.3);color:var(--accent2);}
+.chip .mi{font-size:14px;}
+
+/* ── SETTINGS ────────────────────────────────────── */
+.settings-section{margin-bottom:24px;}
+.settings-section-title{font-size:16px;font-weight:600;margin-bottom:12px;display:flex;align-items:center;gap:8px;}
+.setting-row{display:flex;align-items:center;justify-content:space-between;padding:13px 18px;border-bottom:1px solid var(--border);}
+.setting-row:last-child{border-bottom:none;}
+.setting-info h4{font-size:13px;font-weight:600;}
+.setting-info p{font-size:12px;color:var(--text2);margin-top:1px;}
+.toggle{width:42px;height:23px;background:var(--surface2);border-radius:99px;border:1px solid var(--border);cursor:pointer;transition:all 0.25s;position:relative;flex-shrink:0;}
+.toggle::after{content:'';position:absolute;top:3px;left:3px;width:15px;height:15px;border-radius:50%;background:var(--text3);transition:all 0.25s cubic-bezier(0.4,0,0.2,1);}
+.toggle.on{background:rgba(124,111,247,0.3);border-color:var(--accent);}
+.toggle.on::after{left:20px;background:var(--accent2);box-shadow:0 0 8px var(--accent-glow);}
+.currency-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-top:10px;}
+.currency-opt{padding:12px 8px;background:var(--surface);border:2px solid var(--border);border-radius:var(--radius-sm);text-align:center;cursor:pointer;transition:all 0.2s;}
+.currency-opt:hover{background:var(--surface2);border-color:var(--border2);}
+.currency-opt.selected{background:rgba(124,111,247,0.15);border-color:var(--accent);}
+.currency-opt .symbol{font-size:19px;font-weight:700;display:block;margin-bottom:2px;}
+.currency-opt .cname{font-size:10px;color:var(--text2);}
+
+/* ── REMINDER ────────────────────────────────────── */
+.reminder-item{display:flex;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid var(--border);}
+.reminder-item:last-child{border-bottom:none;}
+.days-badge{min-width:50px;text-align:center;padding:5px 9px;border-radius:9px;font-size:11px;font-weight:700;}
+
+/* ── TOAST ───────────────────────────────────────── */
+.toast-container{position:fixed;bottom:90px;right:28px;z-index:500;display:flex;flex-direction:column;gap:9px;align-items:flex-end;}
+
+/* ── FAB ─────────────────────────────────────────── */
+.fab{position:fixed;bottom:28px;right:28px;width:54px;height:54px;border-radius:17px;background:linear-gradient(135deg,var(--accent),var(--accent2));box-shadow:0 8px 28px var(--accent-glow);display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:80;transition:all 0.3s cubic-bezier(0.4,0,0.2,1);border:none;color:#fff;}
+.fab:hover{transform:scale(1.1) rotate(90deg);box-shadow:0 12px 38px var(--accent-glow);}
+
+/* ── ANIMATIONS ──────────────────────────────────── */
+@keyframes countUp{from{opacity:0;transform:translateY(10px);}to{opacity:1;transform:translateY(0);}}
+.ai{animation:countUp 0.45s cubic-bezier(0.4,0,0.2,1) both;}
+.d1{animation-delay:0.05s;}.d2{animation-delay:0.1s;}.d3{animation-delay:0.15s;}.d4{animation-delay:0.2s;}
+
+/* ── SCROLLBAR ───────────────────────────────────── */
+::-webkit-scrollbar{width:5px;height:5px;}
+::-webkit-scrollbar-track{background:transparent;}
+::-webkit-scrollbar-thumb{background:var(--border2);border-radius:3px;}
+::-webkit-scrollbar-thumb:hover{background:var(--text3);}
+
+/* ── EMPTY STATE ─────────────────────────────────── */
+.empty-state{text-align:center;padding:60px 20px;color:var(--text2);}
+.empty-state .mi{font-size:52px;color:var(--text3);display:block;margin-bottom:12px;}
+.empty-state h3{font-size:17px;font-weight:600;margin-bottom:6px;}
+.empty-state p{font-size:13px;max-width:260px;margin:0 auto;}
+
+/* ── SUPABASE CONFIG BANNER ──────────────────────── */
+.config-banner{background:rgba(251,191,36,0.08);border:1px solid rgba(251,191,36,0.25);border-radius:var(--radius-sm);padding:14px 18px;margin-bottom:20px;display:flex;align-items:flex-start;gap:12px;font-size:13px;line-height:1.6;}
+.config-banner .mi{color:var(--yellow);font-size:20px;flex-shrink:0;margin-top:1px;}
+.config-banner a{color:var(--accent2);text-decoration:none;}
+.config-banner a:hover{text-decoration:underline;}
+
+/* ── MULTI-CURRENCY SUMMARY CARDS ────────────────── */
+.currency-summary-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-bottom:20px;}
+.currency-summary-card{padding:18px 20px;position:relative;overflow:hidden;border-left:3px solid var(--accent);}
+.currency-summary-card .csc-header{display:flex;align-items:center;gap:10px;margin-bottom:12px;}
+.currency-summary-card .csc-code{font-size:11px;font-weight:700;letter-spacing:0.8px;text-transform:uppercase;color:var(--text2);}
+.currency-summary-card .csc-symbol{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:700;color:#fff;flex-shrink:0;}
+.currency-summary-card .csc-total{font-family:'DM Serif Display',serif;font-size:24px;margin-bottom:6px;background:linear-gradient(135deg,var(--text),rgba(240,244,255,0.75));-webkit-background-clip:text;-webkit-text-fill-color:transparent;}
+.currency-summary-card .csc-details{display:flex;flex-direction:column;gap:4px;}
+.currency-summary-card .csc-row{display:flex;justify-content:space-between;font-size:12px;color:var(--text2);}
+.currency-summary-card .csc-row .val{font-weight:600;}
+.csc-row .val.owed{color:var(--green);}
+.csc-row .val.you-owe{color:var(--red);}
+.csc-row .val.remaining{color:var(--yellow);}
+
+/* ── CURRENCY SELECTOR IN FORM ───────────────────── */
+.currency-selector{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;}
+.currency-selector .cur-opt{padding:8px 4px;background:var(--surface);border:2px solid var(--border);border-radius:9px;text-align:center;cursor:pointer;transition:all 0.2s;}
+.currency-selector .cur-opt:hover{border-color:var(--border2);background:var(--surface2);}
+.currency-selector .cur-opt.selected{background:rgba(124,111,247,0.15);border-color:var(--accent);}
+.currency-selector .cur-opt .cur-sym{font-size:16px;font-weight:700;display:block;line-height:1.3;}
+.currency-selector .cur-opt .cur-code{font-size:9px;color:var(--text3);display:block;}
+.custom-currency-fields{display:none;margin-top:10px;}
+.custom-currency-fields.visible{display:flex;gap:10px;}
+
+/* ── SORT & FILTER CONTROLS ──────────────────────── */
+.tx-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px;}
+.tx-controls .sort-select{background:var(--surface);border:1px solid var(--border);border-radius:50px;padding:6px 14px;color:var(--text);font-family:inherit;font-size:12px;outline:none;cursor:pointer;transition:all 0.2s;appearance:none;-webkit-appearance:none;padding-right:28px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='rgba(240,244,255,0.4)'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;}
+.tx-controls .sort-select:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-glow);}
+.tx-controls .sort-select option{background:var(--bg2);}
+.cur-filter-chip{display:inline-flex;align-items:center;gap:5px;padding:5px 12px;border-radius:50px;background:var(--surface);border:1px solid var(--border);font-size:12px;font-weight:500;cursor:pointer;transition:all 0.2s;color:var(--text2);}
+.cur-filter-chip:hover,.cur-filter-chip.active{background:rgba(124,111,247,0.15);border-color:rgba(124,111,247,0.3);color:var(--accent2);}
+</style>
+</head>
+<body>
+
+<!-- ══════════ GLOBAL LOADER ══════════ -->
+<div id="globalLoader">
+  <div class="loader-logo">Debt<span>Flow</span></div>
+  <div class="loader-bar"><div class="loader-bar-fill"></div></div>
+</div>
+
+<!-- ══════════ AUTH SCREEN ══════════ -->
+<div id="authScreen" class="hidden">
+  <div class="auth-card">
+    <div class="auth-logo">
+      <div class="auth-logo-icon"><span class="mi material-icons-round">account_balance_wallet</span></div>
+      <div class="auth-logo-name">Debt<span>Flow</span></div>
+    </div>
+
+    <div class="auth-tabs">
+      <button class="auth-tab active" id="tabLogin" onclick="switchTab('login')">Sign In</button>
+      <button class="auth-tab" id="tabSignup" onclick="switchTab('signup')">Create Account</button>
+    </div>
+
+    <div id="authError" class="auth-error"></div>
+    <div id="authSuccess" class="auth-success"></div>
+
+    <!-- Login form -->
+    <div id="loginForm">
+      <div class="auth-form-group">
+        <label class="auth-label">Email</label>
+        <input class="auth-input" id="loginEmail" type="email" placeholder="you@example.com" autocomplete="email">
+      </div>
+      <div class="auth-form-group">
+        <label class="auth-label">Password</label>
+        <input class="auth-input" id="loginPwd" type="password" placeholder="••••••••" autocomplete="current-password">
+      </div>
+      <button class="auth-btn" id="loginBtn" onclick="doLogin()">
+        <span class="mi material-icons-round">login</span>Sign In
+      </button>
+      <div class="forgot-link"><a onclick="doForgotPassword()">Forgot password?</a></div>
+    </div>
+
+    <!-- Signup form -->
+    <div id="signupForm" style="display:none">
+      <div class="auth-form-group">
+        <label class="auth-label">Full Name</label>
+        <input class="auth-input" id="signupName" type="text" placeholder="Mark Johnson">
+      </div>
+      <div class="auth-form-group">
+        <label class="auth-label">Email</label>
+        <input class="auth-input" id="signupEmail" type="email" placeholder="you@example.com" autocomplete="email">
+      </div>
+      <div class="auth-form-group">
+        <label class="auth-label">Password <span style="color:var(--text3);font-size:10px;text-transform:none;letter-spacing:0">(min 6 chars)</span></label>
+        <input class="auth-input" id="signupPwd" type="password" placeholder="••••••••" autocomplete="new-password">
+      </div>
+      <button class="auth-btn" id="signupBtn" onclick="doSignup()">
+        <span class="mi material-icons-round">person_add</span>Create Account
+      </button>
+    </div>
+
+    <div class="auth-divider">or continue with</div>
+    <button class="auth-google-btn" onclick="doGoogleAuth()">
+      <svg viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
+      Continue with Google
+    </button>
+  </div>
+</div>
+
+<!-- ══════════ APP SHELL ══════════ -->
+<div id="appShell">
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="logo">
+      <div class="logo-icon"><span class="mi material-icons-round">account_balance_wallet</span></div>
+      <div class="logo-name">Debt<span>Flow</span></div>
+      <div class="sync-dot synced" id="syncDot" title="Synced"></div>
+    </div>
+    <div class="user-card" onclick="navigate('settings')">
+      <div class="user-avatar" id="sidebarAvatar">M</div>
+      <div class="user-info"><p>Signed in as</p><h4 id="sidebarName">Loading…</h4></div>
+    </div>
+    <nav>
+      <div class="nav-section">Main</div>
+      <a class="nav-item active" onclick="navigate('dashboard')"><span class="mi material-icons-round">dashboard</span>Dashboard</a>
+      <a class="nav-item" onclick="navigate('transactions')"><span class="mi material-icons-round">receipt_long</span>Transactions<span class="nav-badge" id="navBadgeTx" style="display:none">0</span></a>
+      <a class="nav-item" onclick="navigate('people')"><span class="mi material-icons-round">people</span>People</a>
+      <div class="nav-section">Insights</div>
+      <a class="nav-item" onclick="navigate('analytics')"><span class="mi material-icons-round">bar_chart</span>Analytics</a>
+      <a class="nav-item" onclick="navigate('reminders')"><span class="mi material-icons-round">notifications_active</span>Reminders<span class="nav-badge g" id="navBadgeRem" style="display:none">0</span></a>
+      <div class="nav-section">Account</div>
+      <a class="nav-item" onclick="navigate('settings')"><span class="mi material-icons-round">settings</span>Settings</a>
+    </nav>
+    <div class="sidebar-footer">
+      <a class="nav-item" onclick="openAddModal()"><span class="mi material-icons-round">add_circle</span>Add Entry</a>
+      <a class="nav-item" onclick="doSignOut()"><span class="mi material-icons-round">logout</span>Sign Out</a>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <main class="main">
+    <header class="topbar">
+      <div class="topbar-title">
+        <h1 id="pageTitle">Dashboard</h1>
+        <p id="pageSubtitle">Payment updates</p>
+      </div>
+      <div class="topbar-actions">
+        <div class="search-bar">
+          <span class="mi material-icons-round">search</span>
+          <input type="text" placeholder="Search people, amounts…" id="globalSearch" oninput="handleSearch(this.value)">
+        </div>
+        <div class="icon-btn" onclick="toggleNotifications()">
+          <span class="mi material-icons-round">notifications</span>
+          <div class="badge" id="notifBadge" style="display:none">!</div>
+        </div>
+        <button class="btn btn-primary" onclick="openAddModal()">
+          <span class="mi material-icons-round">add</span>Add Entry
+        </button>
+      </div>
+    </header>
+
+    <div class="content">
+
+      <!-- ══ DASHBOARD ══ -->
+      <div class="page active" id="page-dashboard">
+        <div id="configBanner"></div>
+        <div class="glass-card net-card ai">
+          <div class="net-card-inner">
+            <div>
+              <div class="net-label">Net Position</div>
+              <div class="net-value" id="netValue">$0</div>
+              <div style="margin-top:10px;display:flex;gap:20px;flex-wrap:wrap;">
+                <span style="font-size:13px;color:var(--text2)">💸 Owed to you: <strong id="dashLent" style="color:var(--green)">$0</strong></span>
+                <span style="font-size:13px;color:var(--text2)">💳 You owe: <strong id="dashBorrowed" style="color:var(--red)">$0</strong></span>
+                <span style="font-size:13px;color:var(--text2)">⚠️ Overdue: <strong id="dashOverdue" style="color:var(--yellow)">$0</strong></span>
+              </div>
+            </div>
+            <div class="net-orb"><div class="net-orb-inner"><span class="mi material-icons-round">trending_up</span></div></div>
+          </div>
+        </div>
+        <div class="stat-grid">
+          <div class="glass-card stat-card sc-green ai d1"><div class="stat-label"><span class="dot" style="background:var(--green)"></span>Total Lent</div><div class="stat-value" id="stLent">$0</div><div class="stat-sub"><span class="pill pg" id="stLentC">0 active</span></div></div>
+          <div class="glass-card stat-card sc-red ai d2"><div class="stat-label"><span class="dot" style="background:var(--red)"></span>Total Owed</div><div class="stat-value" id="stBorrow">$0</div><div class="stat-sub"><span class="pill pr" id="stBorrowC">0 active</span></div></div>
+          <div class="glass-card stat-card sc-yellow ai d3"><div class="stat-label"><span class="dot" style="background:var(--yellow)"></span>Overdue</div><div class="stat-value" id="stOverdue">$0</div><div class="stat-sub"><span class="pill py" id="stOverdueC">0 entries</span></div></div>
+          <div class="glass-card stat-card sc-blue ai d4"><div class="stat-label"><span class="dot" style="background:var(--blue)"></span>Recovered</div><div class="stat-value" id="stPaid">$0</div><div class="stat-sub"><span class="pill pb" id="stPaidC">0 paid</span></div></div>
+          <div class="glass-card stat-card sc-purple ai d5" onclick="navigate('currencies')"><div class="stat-label"><span class="dot" style="background:var(--accent)"></span>Other</div><div class="stat-value" id="stOther">$0</div><div class="stat-sub"><span class="pill pp" id="stOtherC">View details · 1</span></div><div class="stat-card-link">View details<span class="mi material-icons-round">arrow_forward</span></div></div>
+        </div>
+        <div class="dash-grid">
+          <div class="glass-card chart-card">
+            <div class="chart-header"><div><div class="chart-title">Cash Flow</div><div class="chart-sub">Lent vs received — last 6 months</div></div><div class="chart-legend"><span class="legend-item"><span class="legend-dot" style="background:var(--accent2)"></span>Lent</span><span class="legend-item"><span class="legend-dot" style="background:var(--green)"></span>Received</span></div></div>
+            <div class="chart-wrap"><canvas id="flowChart"></canvas></div>
+          </div>
+          <div class="glass-card donut-card">
+            <div class="section-header"><div class="chart-title">By Category</div></div>
+            <div class="donut-wrap"><canvas id="donutChart"></canvas><div class="donut-center"><p>Total</p><h3 id="donutTotal">$0</h3></div></div>
+            <div class="donut-legend" id="donutLegend"></div>
+          </div>
+        </div>
+        <div class="dash-grid">
+          <div class="glass-card activity-card"><div class="section-header"><div class="section-title">Recent Activity</div><a class="see-all" onclick="navigate('transactions')">See All →</a></div><div id="recentActivity"></div></div>
+          <div class="glass-card activity-card"><div class="section-header"><div class="section-title">Top Debtors</div></div><div id="topDebtors"></div></div>
+        </div>
+      </div>
+
+      <!-- ══ TRANSACTIONS ══ -->
+      <div class="page" id="page-transactions">
+        <div class="filter-chips" id="txChips">
+          <span class="chip active" onclick="filterTx(this,'all')"><span class="mi material-icons-round">apps</span>All</span>
+          <span class="chip" onclick="filterTx(this,'lent')"><span class="mi material-icons-round">arrow_upward</span>Lent</span>
+          <span class="chip" onclick="filterTx(this,'borrowed')"><span class="mi material-icons-round">arrow_downward</span>Borrowed</span>
+          <span class="chip" onclick="filterTx(this,'paid')"><span class="mi material-icons-round">check_circle</span>Paid</span>
+          <span class="chip" onclick="filterTx(this,'overdue')"><span class="mi material-icons-round">warning</span>Overdue</span>
+        </div>
+        <!-- Currency filter + Sort + Search -->
+        <div class="tx-controls">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center" id="currencyFilterChips">
+            <span class="cur-filter-chip active" onclick="filterByCurrency(this,'all')">All Currencies</span>
+          </div>
+          <select class="sort-select" id="txSortSelect" onchange="renderTransactions()">
+            <option value="date-desc">Sort: Newest First</option>
+            <option value="date-asc">Sort: Oldest First</option>
+            <option value="amount-desc">Sort: Amount ↓</option>
+            <option value="amount-asc">Sort: Amount ↑</option>
+            <option value="name-asc">Sort: Name A–Z</option>
+            <option value="name-desc">Sort: Name Z–A</option>
+          </select>
+          <div class="search-bar" style="width:180px">
+            <span class="mi material-icons-round">search</span>
+            <input type="text" placeholder="Search debtor…" id="txDebtorSearch" oninput="renderTransactions()">
+          </div>
+        </div>
+        <div class="glass-card" style="padding:22px">
+          <div class="section-header"><div class="section-title">All Transactions</div><button class="btn btn-primary" style="padding:8px 16px;font-size:13px" onclick="openAddModal()"><span class="mi material-icons-round" style="font-size:15px">add</span>New</button></div>
+          <div class="table-wrap"><table><thead><tr><th>Person</th><th>Amount</th><th>Type</th><th>Status</th><th>Due Date</th><th>Notes</th><th style="text-align:right">Actions</th></tr></thead><tbody id="txBody"></tbody></table></div>
+        </div>
+      </div>
+
+      <!-- ══ PEOPLE ══ -->
+      <div class="page" id="page-people">
+        <div class="filter-chips" id="peopleChips">
+          <span class="chip active" onclick="filterPeople(this,'all')">All People</span>
+          <span class="chip" onclick="filterPeople(this,'debtors')">They Owe Me</span>
+          <span class="chip" onclick="filterPeople(this,'creditors')">I Owe Them</span>
+          <span class="chip" onclick="filterPeople(this,'settled')">Settled</span>
+        </div>
+        <div class="people-grid" id="peopleGrid"></div>
+      </div>
+
+      <!-- ══ ANALYTICS ══ -->
+      <div class="page" id="page-analytics">
+        <div class="analytics-top">
+          <div class="glass-card stat-card" style="padding:20px 22px"><div class="stat-label">Avg Loan Size</div><div class="stat-value" style="font-size:24px" id="avgLoan">$0</div><div class="progress-bar"><div class="progress-fill" id="avgBar" style="width:0%;background:linear-gradient(90deg,var(--accent),var(--accent2))"></div></div></div>
+          <div class="glass-card stat-card" style="padding:20px 22px"><div class="stat-label">Recovery Rate</div><div class="stat-value" style="font-size:24px" id="recovRate">0%</div><div class="progress-bar"><div class="progress-fill" id="recovBar" style="width:0%;background:linear-gradient(90deg,var(--green),#6ee7b7)"></div></div></div>
+          <div class="glass-card stat-card" style="padding:20px 22px"><div class="stat-label">Active Loans</div><div class="stat-value" style="font-size:24px" id="activeCount">0</div><div class="progress-bar"><div class="progress-fill" id="activeBar" style="width:0%;background:linear-gradient(90deg,var(--yellow),#fde68a)"></div></div></div>
+        </div>
+        <div class="dash-grid-a">
+          <div class="glass-card chart-card"><div class="chart-header"><div><div class="chart-title">Monthly Activity</div><div class="chart-sub">Transactions by month</div></div></div><div class="chart-wrap" style="height:215px"><canvas id="monthChart"></canvas></div></div>
+          <div class="glass-card" style="padding:22px"><div class="section-title" style="margin-bottom:16px">By Category</div><div id="catBreakdown"></div></div>
+        </div>
+        <div class="glass-card" style="padding:22px"><div class="section-header"><div class="section-title">Timeline</div></div><div class="timeline" id="analyticsTimeline"></div></div>
+      </div>
+
+      <!-- ══ REMINDERS ══ -->
+      <div class="page" id="page-reminders">
+        <div class="glass-card" style="padding:22px;margin-bottom:18px"><div class="section-header"><div class="section-title">📅 Upcoming Dues</div></div><div id="remindersList"></div></div>
+        <div class="glass-card" style="padding:22px"><div class="section-title" style="margin-bottom:16px">🔴 Overdue</div><div id="overdueList"></div></div>
+      </div>
+
+      <!-- ══ CURRENCIES DETAIL ══ -->
+      <div class="page" id="page-currencies">
+        <div style="margin-bottom:18px">
+          <button class="btn btn-ghost" style="padding:7px 16px;font-size:13px" onclick="navigate('dashboard')"><span class="mi material-icons-round" style="font-size:15px">arrow_back</span>Back to Dashboard</button>
+        </div>
+        <div class="glass-card" style="padding:22px;margin-bottom:18px">
+          <div class="section-header"><div class="section-title">Currency Breakdown</div></div>
+          <p style="font-size:13px;color:var(--text2);margin-top:4px">All currencies tracked across your transactions — no conversion applied.</p>
+        </div>
+        <div class="currency-summary-grid" id="currencySummaryGrid"></div>
+      </div>
+
+      <!-- ══ SETTINGS ══ -->
+      <div class="page" id="page-settings">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:18px">
+          <div>
+            <div class="settings-section">
+              <div class="settings-section-title"><span class="mi material-icons-round" style="color:var(--accent2)">person</span>Profile</div>
+              <div class="glass-card">
+                <div class="setting-row"><div class="setting-info"><h4>Display Name</h4><p id="settingName">—</p></div><button class="btn btn-ghost" style="padding:6px 13px;font-size:12px" onclick="openModal('nameModal')">Edit</button></div>
+                <div class="setting-row"><div class="setting-info"><h4>Email</h4><p id="settingEmail">—</p></div></div>
+                <div class="setting-row"><div class="setting-info"><h4>Account</h4><p>Supabase authenticated</p></div><button class="btn btn-danger" style="padding:6px 13px;font-size:12px" onclick="doSignOut()">Sign Out</button></div>
+              </div>
+            </div>
+            <div class="settings-section">
+              <div class="settings-section-title"><span class="mi material-icons-round" style="color:var(--yellow)">attach_money</span>Currency</div>
+              <div class="glass-card" style="padding:18px"><p style="font-size:13px;color:var(--text2);margin-bottom:12px">Saved to your cloud profile</p><div class="currency-grid" id="currencyGrid"></div></div>
+            </div>
+          </div>
+          <div>
+            <div class="settings-section">
+              <div class="settings-section-title"><span class="mi material-icons-round" style="color:var(--green)">cloud</span>Sync Status</div>
+              <div class="glass-card">
+                <div class="setting-row"><div class="setting-info"><h4>Real-time Sync</h4><p>Supabase cloud database</p></div><div class="sync-dot synced" style="margin-right:4px" id="settingSyncDot"></div></div>
+                <div class="setting-row"><div class="setting-info"><h4>Last Synced</h4><p id="lastSynced">Just now</p></div><button class="btn btn-ghost" style="padding:6px 13px;font-size:12px" onclick="loadData()">Refresh</button></div>
+              </div>
+            </div>
+            <div class="settings-section">
+              <div class="settings-section-title"><span class="mi material-icons-round" style="color:var(--red)">data_usage</span>Data</div>
+              <div class="glass-card">
+                <div class="setting-row"><div class="setting-info"><h4>Export CSV</h4><p>Download all records</p></div><button class="btn btn-ghost" style="padding:6px 13px;font-size:12px" onclick="exportCSV()">Export</button></div>
+                <div class="setting-row"><div class="setting-info"><h4>Clear All Data</h4><p style="color:var(--red)">Deletes from database</p></div><button class="btn btn-danger" style="padding:6px 13px;font-size:12px" onclick="openModal('clearModal')">Clear</button></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- content -->
+  </main>
+</div><!-- appShell -->
+
+<button class="fab" onclick="openAddModal()"><span class="mi material-icons-round">add</span></button>
+<div class="toast-container" id="toastContainer"></div>
+
+<!-- ══════════ MODALS ══════════ -->
+
+<!-- Add/Edit -->
+<div class="modal-overlay" id="addModal">
+  <div class="modal">
+    <div class="modal-header"><div class="modal-title" id="addModalTitle">New Entry</div><div class="modal-close" onclick="closeModal('addModal')"><span class="mi material-icons-round">close</span></div></div>
+    <div class="form-group"><div class="form-label">Type</div>
+      <div class="type-toggle"><button class="type-btn tb-lent" id="typeLent" onclick="setType('lent')">💸 I Lent</button><button class="type-btn" id="typeBorrow" onclick="setType('borrow')">💳 I Borrowed</button></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><div class="form-label">Person's Name</div><input class="form-input" id="inPerson" type="text" placeholder="e.g. John Doe"></div>
+      <div class="form-group"><div class="form-label">Amount</div><input class="form-input" id="inAmount" type="number" placeholder="0.00" step="0.01" min="0.01"></div>
+    </div>
+    <!-- Currency Selector -->
+    <div class="form-group">
+      <div class="form-label">Currency</div>
+      <div class="currency-selector" id="formCurrencySelector"></div>
+      <div class="custom-currency-fields" id="customCurrencyFields">
+        <div class="form-group" style="flex:1;margin-bottom:0"><div class="form-label" style="font-size:10px">Code (e.g. THB)</div><input class="form-input" id="inCustomCurrCode" type="text" placeholder="THB" maxlength="5" style="text-transform:uppercase"></div>
+        <div class="form-group" style="flex:1;margin-bottom:0"><div class="form-label" style="font-size:10px">Symbol (optional)</div><input class="form-input" id="inCustomCurrSymbol" type="text" placeholder="฿" maxlength="5"></div>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><div class="form-label">Category</div><select class="form-select" id="inCategory"><option value="friend">👥 Friend</option><option value="family">👨‍👩‍👧 Family</option><option value="colleague">💼 Colleague</option><option value="other">📦 Other</option></select></div>
+      <div class="form-group"><div class="form-label">Due Date</div><input class="form-input" id="inDue" type="date"></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><div class="form-label">Interest %/month</div><input class="form-input" id="inInterest" type="number" placeholder="0" step="0.1" min="0"></div>
+      <div class="form-group"><div class="form-label">Status</div><select class="form-select" id="inStatus"><option value="active">Active</option><option value="paid">Paid</option><option value="overdue">Overdue</option></select></div>
+    </div>
+    <div class="form-group"><div class="form-label">Notes</div><textarea class="form-textarea" id="inNotes" placeholder="Optional notes…"></textarea></div>
+    <input type="hidden" id="editingId">
+    <div style="display:flex;gap:11px;margin-top:4px">
+      <button class="btn btn-ghost" style="flex:1" onclick="closeModal('addModal')">Cancel</button>
+      <button class="btn btn-primary" style="flex:2" id="addModalSaveBtn" onclick="saveEntry()"><span class="mi material-icons-round">save</span><span id="addModalBtn">Add Entry</span></button>
+    </div>
+  </div>
+</div>
+
+<!-- Delete confirm -->
+<div class="modal-overlay" id="deleteModal">
+  <div class="modal confirm-modal">
+    <div class="confirm-icon"><span class="mi material-icons-round">delete_forever</span></div>
+    <div class="confirm-body"><h3>Delete Entry?</h3><p>Permanently remove the transaction with <strong id="delPersonName"></strong>. This cannot be undone.</p></div>
+    <div style="display:flex;gap:11px"><button class="btn btn-ghost" style="flex:1" onclick="closeModal('deleteModal')">Cancel</button><button class="btn btn-danger" style="flex:1" onclick="confirmDelete()"><span class="mi material-icons-round">delete</span>Delete</button></div>
+  </div>
+</div>
+
+<!-- Clear all -->
+<div class="modal-overlay" id="clearModal">
+  <div class="modal confirm-modal">
+    <div class="confirm-icon"><span class="mi material-icons-round">warning</span></div>
+    <div class="confirm-body"><h3>Clear All Data?</h3><p>This permanently deletes <strong>all your transactions</strong> from the cloud database.</p></div>
+    <div style="display:flex;gap:11px"><button class="btn btn-ghost" style="flex:1" onclick="closeModal('clearModal')">Cancel</button><button class="btn btn-danger" style="flex:1" onclick="clearAllData()"><span class="mi material-icons-round">delete_sweep</span>Yes, Clear</button></div>
+  </div>
+</div>
+
+<!-- Edit Name -->
+<div class="modal-overlay" id="nameModal">
+  <div class="modal" style="max-width:350px">
+    <div class="modal-header"><div class="modal-title">Edit Name</div><div class="modal-close" onclick="closeModal('nameModal')"><span class="mi material-icons-round">close</span></div></div>
+    <div class="form-group"><div class="form-label">Display Name</div><input class="form-input" id="inName" type="text" placeholder="Your name"></div>
+    <div style="display:flex;gap:11px"><button class="btn btn-ghost" style="flex:1" onclick="closeModal('nameModal')">Cancel</button><button class="btn btn-primary" style="flex:1" onclick="saveName()">Save</button></div>
+  </div>
+</div>
+
+<!-- Person Drawer -->
+<div class="drawer-overlay" id="drawerOverlay" onclick="closeDrawer()"></div>
+<div class="drawer" id="personDrawer">
+  <div class="drawer-header"><div class="drawer-close" onclick="closeDrawer()"><span class="mi material-icons-round" style="font-size:17px">close</span></div><div id="drawerHeader"></div></div>
+  <div class="drawer-body" id="drawerBody"></div>
+</div>
+
+<!-- Notifications -->
+<div class="notif-panel" id="notifPanel">
+  <div class="notif-header"><div class="notif-title">Notifications</div><div class="modal-close" onclick="toggleNotifications()"><span class="mi material-icons-round" style="font-size:18px">close</span></div></div>
+  <div id="notifList"></div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════════
+//  ⚙️  CONFIGURATION — PASTE YOUR SUPABASE KEYS HERE
+// ══════════════════════════════════════════════════
+const SUPABASE_URL = 'YOUR_SUPABASE_URL';        // e.g. https://xyzabc.supabase.co
+const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY'; // starts with eyJ...
+
+// ── detect if keys are real ──
+const SUPABASE_CONFIGURED = SUPABASE_URL !== 'YOUR_SUPABASE_URL' && SUPABASE_ANON_KEY !== 'YOUR_SUPABASE_ANON_KEY';
+
+// ── Init Supabase client ──
+let sb = null;
+if (SUPABASE_CONFIGURED) {
+  sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+}
+
+// ══════════════════════════════════════════════════
+//  STATE
+// ══════════════════════════════════════════════════
+const AVATAR_COLORS = ['linear-gradient(135deg,#7c6ff7,#c084fc)','linear-gradient(135deg,#34d399,#6ee7b7)','linear-gradient(135deg,#f87171,#fca5a5)','linear-gradient(135deg,#fbbf24,#fde68a)','linear-gradient(135deg,#60a5fa,#93c5fd)','linear-gradient(135deg,#fb7185,#fda4af)','linear-gradient(135deg,#4ade80,#86efac)','linear-gradient(135deg,#e879f9,#f0abfc)'];
+const CAT_COLORS = ['#a78bfa','#34d399','#fbbf24','#f87171'];
+const CURRENCIES = [{code:'USD',symbol:'$',name:'US Dollar'},{code:'EUR',symbol:'€',name:'Euro'},{code:'GBP',symbol:'£',name:'Pound'},{code:'INR',symbol:'₹',name:'Rupee'},{code:'JPY',symbol:'¥',name:'Yen'},{code:'AED',symbol:'د.إ',name:'Dirham'}];
+
+// Full currency list for the form selector
+const FORM_CURRENCIES = [
+  {code:'INR',symbol:'₹',name:'Indian Rupee'},
+  {code:'USD',symbol:'$',name:'US Dollar'},
+  {code:'EUR',symbol:'€',name:'Euro'},
+  {code:'GBP',symbol:'£',name:'British Pound'},
+  {code:'AED',symbol:'د.إ',name:'UAE Dirham'},
+  {code:'SGD',symbol:'S$',name:'Singapore Dollar'},
+  {code:'CAD',symbol:'C$',name:'Canadian Dollar'},
+  {code:'AUD',symbol:'A$',name:'Australian Dollar'},
+  {code:'JPY',symbol:'¥',name:'Japanese Yen'},
+  {code:'OTHER',symbol:'?',name:'Other'},
+];
+const CURRENCY_CARD_COLORS = {
+  INR:'linear-gradient(135deg,#f97316,#fdba74)',
+  USD:'linear-gradient(135deg,#34d399,#6ee7b7)',
+  EUR:'linear-gradient(135deg,#60a5fa,#93c5fd)',
+  GBP:'linear-gradient(135deg,#a78bfa,#c4b5fd)',
+  AED:'linear-gradient(135deg,#fbbf24,#fde68a)',
+  SGD:'linear-gradient(135deg,#fb7185,#fda4af)',
+  CAD:'linear-gradient(135deg,#f87171,#fca5a5)',
+  AUD:'linear-gradient(135deg,#4ade80,#86efac)',
+  JPY:'linear-gradient(135deg,#e879f9,#f0abfc)',
+  OTHER:'linear-gradient(135deg,#94a3b8,#cbd5e1)',
+};
+
+// Demo data used when Supabase is NOT configured
+const DEMO_DATA = [
+  {id:'d1',person:'Rahul Sharma',type:'lent',amount:45000,status:'overdue',due_date:'2024-01-10',category:'friend',notes:'Borrowed for rent',created_at:'2023-12-10',interest:0,currency_code:'INR',currency_symbol:'₹'},
+  {id:'d2',person:'John Miller',type:'lent',amount:1200,status:'paid',due_date:'2024-01-15',category:'friend',notes:'Travel expenses',created_at:'2023-12-15',interest:0,currency_code:'USD',currency_symbol:'$'},
+  {id:'d3',person:'Ahmed Khan',type:'lent',amount:500,status:'active',due_date:'2024-01-28',category:'colleague',notes:'Laptop repair',created_at:'2024-01-01',interest:0,currency_code:'AED',currency_symbol:'د.إ'},
+  {id:'d4',person:'Mom',type:'borrowed',amount:20000,status:'active',due_date:'2024-02-01',category:'family',notes:'Emergency fund',created_at:'2023-11-20',interest:0,currency_code:'INR',currency_symbol:'₹'},
+  {id:'d5',person:'James Lee',type:'lent',amount:300,status:'active',due_date:'2024-02-10',category:'friend',notes:'Dinner & drinks',created_at:'2024-01-05',interest:0,currency_code:'EUR',currency_symbol:'€'},
+  {id:'d6',person:'David Park',type:'lent',amount:3200,status:'overdue',due_date:'2023-12-31',category:'other',notes:'Business deal',created_at:'2023-10-15',interest:5,currency_code:'USD',currency_symbol:'$'},
+  {id:'d7',person:'Priya Patel',type:'lent',amount:15000,status:'active',due_date:'2024-03-01',category:'friend',notes:'Wedding gift',created_at:'2024-01-20',interest:0,currency_code:'INR',currency_symbol:'₹'},
+  {id:'d8',person:'Tanaka Yuki',type:'borrowed',amount:50000,status:'active',due_date:'2024-04-15',category:'colleague',notes:'Office supplies',created_at:'2024-02-01',interest:0,currency_code:'JPY',currency_symbol:'¥'},
+];
+
+let S = {
+  txs: [],
+  user: null,
+  profile: { name: 'Demo User', email: 'demo@debtflow.app', currency: 'INR' },
+  currentType: 'lent',
+  txFilter: 'all',
+  pendingDeleteId: null,
+  flowChart: null,
+  donutChart: null,
+  realtimeSub: null,
+  selectedFormCurrency: 'INR',
+  currencyFilter: 'all',
+};
+
+// ══════════════════════════════════════════════════
+//  HELPERS
+// ══════════════════════════════════════════════════
+const ini = n => n.split(' ').map(x=>x[0]).join('').toUpperCase().slice(0,2);
+const ac = n => AVATAR_COLORS[n.charCodeAt(0) % AVATAR_COLORS.length];
+const sym = () => CURRENCIES.find(c=>c.code===S.profile.currency)?.symbol || '₹';
+// Format with profile default currency
+function fmt(n){ const s=sym(); return s+Number(n).toLocaleString('en-US',{minimumFractionDigits:0,maximumFractionDigits:2}); }
+// Format with specific currency symbol (for per-transaction display)
+function fmtC(n, currSymbol){ return (currSymbol||'$')+Number(n).toLocaleString('en-US',{minimumFractionDigits:0,maximumFractionDigits:2}); }
+// Get currency symbol for a transaction
+function getCurrSymbol(tx){ return tx.currency_symbol || sym(); }
+function getCurrCode(tx){ return tx.currency_code || S.profile.currency || 'INR'; }
+function fmtTx(tx){ return fmtC(tx.amount, getCurrSymbol(tx)); }
+function fmtD(d){ if(!d)return'—'; return new Date(d+'T00:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}); }
+function relD(d){ const diff=Math.floor((Date.now()-new Date(d))/86400000); if(diff===0)return'Today'; if(diff===1)return'Yesterday'; if(diff<0)return'Future'; return diff+'d ago'; }
+function daysUntil(d){ return Math.ceil((new Date(d+' 00:00:00')-Date.now())/86400000); }
+function setSyncDot(state){ // 'syncing' | 'synced' | 'error'
+  ['syncDot','settingSyncDot'].forEach(id=>{
+    const el=document.getElementById(id); if(!el)return;
+    el.className='sync-dot '+state;
+    el.title=state==='synced'?'All synced':state==='syncing'?'Syncing…':'Sync error';
+  });
+}
+function setLastSynced(){ document.getElementById('lastSynced').textContent='Just now at '+new Date().toLocaleTimeString(); }
+
+// ══════════════════════════════════════════════════
+//  BOOT SEQUENCE
+// ══════════════════════════════════════════════════
+async function boot() {
+  const loader = document.getElementById('globalLoader');
+
+  if (!SUPABASE_CONFIGURED) {
+    // Demo mode — skip auth entirely
+    S.txs = DEMO_DATA;
+    S.user = { id: 'demo', email: 'demo@debtflow.app' };
+    showConfigBanner();
+    showApp();
+    loader.classList.add('fade');
+    setTimeout(()=>loader.classList.add('gone'),400);
+    return;
+  }
+
+  // Check existing session
+  const { data:{ session } } = await sb.auth.getSession();
+  if (session) {
+    S.user = session.user;
+    await loadProfile();
+    await loadData();
+    subscribeRealtime();
+    showApp();
+  } else {
+    showAuth();
+  }
+
+  loader.classList.add('fade');
+  setTimeout(()=>loader.classList.add('gone'),400);
+
+  // Listen for auth state changes (e.g. magic link, OAuth redirect)
+  if (sb) {
+    sb.auth.onAuthStateChange(async (event, session) => {
+      if (event === 'SIGNED_IN' && session) {
+        S.user = session.user;
+        await loadProfile();
+        await loadData();
+        subscribeRealtime();
+        showApp();
+      } else if (event === 'SIGNED_OUT') {
+        S.txs = [];
+        S.user = null;
+        showAuth();
+      }
+    });
+  }
+}
+
+function showApp(){
+  document.getElementById('authScreen').classList.add('hidden');
+  document.getElementById('appShell').classList.add('visible');
+  renderDashboard();
+  renderSettings();
+}
+function showAuth(){
+  document.getElementById('appShell').classList.remove('visible');
+  document.getElementById('authScreen').classList.remove('hidden');
+}
+function showConfigBanner(){
+  document.getElementById('configBanner').innerHTML=`
+    <div class="config-banner">
+      <span class="mi material-icons-round">info</span>
+      <div><strong>Demo Mode</strong> — Supabase is not yet configured. Data is local only.<br>
+      Open <code>index.html</code>, set <code>SUPABASE_URL</code> and <code>SUPABASE_ANON_KEY</code> at the top of the &lt;script&gt;, then follow the <a href="SETUP.md" target="_blank">setup guide</a>.</div>
+    </div>`;
+}
+
+// ══════════════════════════════════════════════════
+//  SUPABASE — PROFILE
+// ══════════════════════════════════════════════════
+async function loadProfile() {
+  if (!sb || !S.user) return;
+  const { data } = await sb.from('profiles').select('*').eq('id', S.user.id).single();
+  if (data) {
+    S.profile = { name: data.name, email: data.email || S.user.email, currency: data.currency || 'USD' };
+  } else {
+    S.profile = { name: S.user.email.split('@')[0], email: S.user.email, currency: 'USD' };
+  }
+  updateUserUI();
+}
+
+async function saveProfile(updates) {
+  if (!sb || !S.user) return;
+  setSyncDot('syncing');
+  const { error } = await sb.from('profiles').upsert({ id: S.user.id, ...updates });
+  if (!error) { setSyncDot('synced'); setLastSynced(); }
+  else setSyncDot('error');
+}
+
+// ══════════════════════════════════════════════════
+//  SUPABASE — TRANSACTIONS
+// ══════════════════════════════════════════════════
+async function loadData() {
+  if (!sb || !S.user) return;
+  setSyncDot('syncing');
+  const { data, error } = await sb
+    .from('transactions')
+    .select('*')
+    .eq('user_id', S.user.id)
+    .order('created_at', { ascending: false });
+
+  if (!error && data) {
+    S.txs = data;
+    setSyncDot('synced');
+    setLastSynced();
+    refreshAll();
+    updateNotifications();
+  } else {
+    setSyncDot('error');
+    showToast('Failed to load data','delete');
+  }
+}
+
+async function dbInsert(tx) {
+  if (!sb || !S.user) { S.txs.unshift({...tx, id:'local-'+Date.now()}); return true; }
+  setSyncDot('syncing');
+  const { data, error } = await sb.from('transactions').insert([{
+    user_id:   S.user.id,
+    person:    tx.person,
+    type:      tx.type,
+    amount:    tx.amount,
+    status:    tx.status,
+    due_date:  tx.due_date || null,
+    category:  tx.category,
+    notes:     tx.notes || null,
+    interest:  tx.interest || 0,
+    currency_code: tx.currency_code || S.profile.currency,
+    currency_symbol: tx.currency_symbol || sym(),
+  }]).select().single();
+  if (!error && data) { S.txs.unshift(data); setSyncDot('synced'); setLastSynced(); return true; }
+  setSyncDot('error'); showToast('Save failed: '+error.message,'delete'); return false;
+}
+
+async function dbUpdate(id, updates) {
+  if (!sb || !S.user) { const i=S.txs.findIndex(t=>t.id===id); if(i>-1) S.txs[i]={...S.txs[i],...updates}; return true; }
+  setSyncDot('syncing');
+  const { error } = await sb.from('transactions').update(updates).eq('id', id).eq('user_id', S.user.id);
+  if (!error) {
+    const i = S.txs.findIndex(t=>t.id===id);
+    if (i>-1) S.txs[i] = { ...S.txs[i], ...updates };
+    setSyncDot('synced'); setLastSynced(); return true;
+  }
+  setSyncDot('error'); showToast('Update failed','delete'); return false;
+}
+
+async function dbDelete(id) {
+  if (!sb || !S.user) { S.txs=S.txs.filter(t=>t.id!==id); return true; }
+  setSyncDot('syncing');
+  const { error } = await sb.from('transactions').delete().eq('id', id).eq('user_id', S.user.id);
+  if (!error) { S.txs=S.txs.filter(t=>t.id!==id); setSyncDot('synced'); setLastSynced(); return true; }
+  setSyncDot('error'); showToast('Delete failed','delete'); return false;
+}
+
+// ── Realtime subscription ──
+function subscribeRealtime() {
+  if (!sb || !S.user || S.realtimeSub) return;
+  S.realtimeSub = sb.channel('txs-'+S.user.id)
+    .on('postgres_changes', { event:'*', schema:'public', table:'transactions', filter:`user_id=eq.${S.user.id}` },
+      payload => {
+        if (payload.eventType==='INSERT') { if (!S.txs.find(t=>t.id===payload.new.id)) S.txs.unshift(payload.new); }
+        else if (payload.eventType==='UPDATE') { const i=S.txs.findIndex(t=>t.id===payload.new.id); if(i>-1) S.txs[i]=payload.new; }
+        else if (payload.eventType==='DELETE') { S.txs=S.txs.filter(t=>t.id!==payload.old.id); }
+        refreshAll(); updateNotifications(); setSyncDot('synced'); setLastSynced();
+      }
+    ).subscribe();
+}
+
+// ══════════════════════════════════════════════════
+//  AUTH ACTIONS
+// ══════════════════════════════════════════════════
+function switchTab(tab) {
+  document.getElementById('tabLogin').classList.toggle('active', tab==='login');
+  document.getElementById('tabSignup').classList.toggle('active', tab==='signup');
+  document.getElementById('loginForm').style.display = tab==='login'?'':'none';
+  document.getElementById('signupForm').style.display = tab==='signup'?'':'none';
+  clearAuthMessages();
+}
+
+function showAuthError(msg){ const el=document.getElementById('authError'); el.textContent=msg; el.classList.add('show'); }
+function showAuthSuccess(msg){ const el=document.getElementById('authSuccess'); el.textContent=msg; el.classList.add('show'); }
+function clearAuthMessages(){ document.getElementById('authError').classList.remove('show'); document.getElementById('authSuccess').classList.remove('show'); }
+
+async function doLogin() {
+  if (!SUPABASE_CONFIGURED) { showAuthError('Supabase not configured. Running in demo mode.'); return; }
+  const email=document.getElementById('loginEmail').value.trim();
+  const pwd=document.getElementById('loginPwd').value;
+  if (!email||!pwd){ showAuthError('Please fill all fields.'); return; }
+  const btn=document.getElementById('loginBtn');
+  btn.disabled=true; btn.innerHTML='<div class="spinner"></div> Signing in…';
+  const { error } = await sb.auth.signInWithPassword({ email, password:pwd });
+  btn.disabled=false; btn.innerHTML='<span class="mi material-icons-round">login</span>Sign In';
+  if (error) showAuthError(error.message);
+}
+
+async function doSignup() {
+  if (!SUPABASE_CONFIGURED) { showAuthError('Supabase not configured. Running in demo mode.'); return; }
+  const name=document.getElementById('signupName').value.trim();
+  const email=document.getElementById('signupEmail').value.trim();
+  const pwd=document.getElementById('signupPwd').value;
+  if (!name||!email||!pwd){ showAuthError('Please fill all fields.'); return; }
+  if (pwd.length<6){ showAuthError('Password must be at least 6 characters.'); return; }
+  const btn=document.getElementById('signupBtn');
+  btn.disabled=true; btn.innerHTML='<div class="spinner"></div> Creating account…';
+  const { error } = await sb.auth.signUp({ email, password:pwd, options:{ data:{ name } } });
+  btn.disabled=false; btn.innerHTML='<span class="mi material-icons-round">person_add</span>Create Account';
+  if (error) showAuthError(error.message);
+  else showAuthSuccess('Account created! Check your email to confirm, then sign in.');
+}
+
+async function doGoogleAuth() {
+  if (!SUPABASE_CONFIGURED) { showAuthError('Supabase not configured.'); return; }
+  const { error } = await sb.auth.signInWithOAuth({ provider:'google', options:{ redirectTo: window.location.href } });
+  if (error) showAuthError(error.message);
+}
+
+async function doForgotPassword() {
+  if (!SUPABASE_CONFIGURED) { showAuthError('Supabase not configured.'); return; }
+  const email=document.getElementById('loginEmail').value.trim();
+  if (!email){ showAuthError('Enter your email above first.'); return; }
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: window.location.href });
+  if (!error) showAuthSuccess('Reset email sent! Check your inbox.');
+  else showAuthError(error.message);
+}
+
+async function doSignOut() {
+  if (sb) await sb.auth.signOut();
+  if (S.realtimeSub) { sb.removeChannel(S.realtimeSub); S.realtimeSub=null; }
+  S.txs=[]; S.user=null;
+  showAuth();
+}
+
+// ══════════════════════════════════════════════════
+//  NAVIGATION
+// ══════════════════════════════════════════════════
+const PAGE_META = {
+  dashboard:['Dashboard','Payment updates'],
+  transactions:['Transactions','All debt records'],
+  people:['People','Manage contacts'],
+  analytics:['Analytics','Insights & trends'],
+  reminders:['Reminders','Upcoming dues'],
+  currencies:['Currencies','Multi-currency breakdown'],
+  settings:['Settings','Account & preferences'],
+};
+function navigate(page){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+  document.getElementById('page-'+page).classList.add('active');
+  document.querySelectorAll('.nav-item').forEach(n=>{ if(n.getAttribute('onclick')?.includes("'"+page+"'")) n.classList.add('active'); });
+  const[t,s]=PAGE_META[page]||['',''];
+  document.getElementById('pageTitle').textContent=t;
+  document.getElementById('pageSubtitle').textContent=s;
+  if(page==='dashboard')renderDashboard();
+  if(page==='transactions')renderTransactions();
+  if(page==='people')renderPeople();
+  if(page==='analytics'){renderAnalytics();setTimeout(renderMonthChart,80);}
+  if(page==='reminders')renderReminders();
+  if(page==='currencies')renderCurrencySummaryCards();
+  if(page==='settings')renderSettings();
+}
+
+// ══════════════════════════════════════════════════
+//  MODALS
+// ══════════════════════════════════════════════════
+function openModal(id){ document.getElementById(id).classList.add('open'); }
+function closeModal(id){ document.getElementById(id).classList.remove('open'); }
+document.querySelectorAll('.modal-overlay').forEach(m=>{ m.addEventListener('click',e=>{ if(e.target===m) closeModal(m.id); }); });
+function openDrawer(){ document.getElementById('personDrawer').classList.add('open'); document.getElementById('drawerOverlay').classList.add('open'); }
+function closeDrawer(){ document.getElementById('personDrawer').classList.remove('open'); document.getElementById('drawerOverlay').classList.remove('open'); }
+function toggleNotifications(){ document.getElementById('notifPanel').classList.toggle('open'); }
+document.addEventListener('click',e=>{ const p=document.getElementById('notifPanel'); if(p.classList.contains('open')&&!p.contains(e.target)&&!e.target.closest('.icon-btn')) p.classList.remove('open'); });
+
+// ══════════════════════════════════════════════════
+//  ADD / EDIT / DELETE
+// ══════════════════════════════════════════════════
+function setType(t){
+  S.currentType=t;
+  document.getElementById('typeLent').className='type-btn'+(t==='lent'?' tb-lent':'');
+  document.getElementById('typeBorrow').className='type-btn'+(t==='borrow'?' tb-borrow':'');
+}
+
+// Currency selector for the form
+function initFormCurrencySelector(selectedCode){
+  selectedCode = selectedCode || S.selectedFormCurrency || 'INR';
+  S.selectedFormCurrency = selectedCode;
+  const container = document.getElementById('formCurrencySelector');
+  container.innerHTML = FORM_CURRENCIES.map(c=>`
+    <div class="cur-opt ${c.code===selectedCode?'selected':''}" onclick="selectFormCurrency('${c.code}')">
+      <span class="cur-sym">${c.symbol}</span>
+      <span class="cur-code">${c.code}</span>
+    </div>
+  `).join('');
+  const customFields = document.getElementById('customCurrencyFields');
+  customFields.classList.toggle('visible', selectedCode==='OTHER');
+}
+function selectFormCurrency(code){
+  S.selectedFormCurrency = code;
+  document.querySelectorAll('#formCurrencySelector .cur-opt').forEach(el=>{
+    el.classList.toggle('selected', el.querySelector('.cur-code').textContent===code);
+  });
+  const customFields = document.getElementById('customCurrencyFields');
+  customFields.classList.toggle('visible', code==='OTHER');
+  if(code!=='OTHER'){
+    document.getElementById('inCustomCurrCode').value='';
+    document.getElementById('inCustomCurrSymbol').value='';
+  }
+}
+function getSelectedCurrency(){
+  if(S.selectedFormCurrency==='OTHER'){
+    const code = (document.getElementById('inCustomCurrCode').value||'').trim().toUpperCase();
+    const symbol = (document.getElementById('inCustomCurrSymbol').value||'').trim() || code;
+    return { code: code||'OTH', symbol: symbol };
+  }
+  const found = FORM_CURRENCIES.find(c=>c.code===S.selectedFormCurrency);
+  return { code: found?.code||'INR', symbol: found?.symbol||'₹' };
+}
+
+function openAddModal(){
+  document.getElementById('editingId').value='';
+  document.getElementById('addModalTitle').textContent='New Entry';
+  document.getElementById('addModalBtn').textContent='Add Entry';
+  ['inPerson','inAmount','inDue','inNotes','inInterest'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('inCategory').value='friend';
+  document.getElementById('inStatus').value='active';
+  document.getElementById('inCustomCurrCode').value='';
+  document.getElementById('inCustomCurrSymbol').value='';
+  setType('lent');
+  initFormCurrencySelector('INR');
+  openModal('addModal');
+}
+function openEditModal(id){
+  const tx=S.txs.find(t=>t.id===id); if(!tx)return;
+  document.getElementById('editingId').value=id;
+  document.getElementById('addModalTitle').textContent='Edit Entry';
+  document.getElementById('addModalBtn').textContent='Save Changes';
+  document.getElementById('inPerson').value=tx.person;
+  document.getElementById('inAmount').value=tx.amount;
+  document.getElementById('inDue').value=tx.due_date||'';
+  document.getElementById('inNotes').value=tx.notes||'';
+  document.getElementById('inInterest').value=tx.interest||'';
+  document.getElementById('inCategory').value=tx.category;
+  document.getElementById('inStatus').value=tx.status;
+  setType(tx.type==='lent'?'lent':'borrow');
+  // Set currency from tx
+  const txCode = getCurrCode(tx);
+  const knownCodes = FORM_CURRENCIES.map(c=>c.code);
+  if(knownCodes.includes(txCode)){
+    initFormCurrencySelector(txCode);
+  } else {
+    // Custom currency
+    initFormCurrencySelector('OTHER');
+    document.getElementById('inCustomCurrCode').value = txCode;
+    document.getElementById('inCustomCurrSymbol').value = tx.currency_symbol||'';
+  }
+  openModal('addModal');
+}
+
+async function saveEntry(){
+  const name=document.getElementById('inPerson').value.trim();
+  const amount=parseFloat(document.getElementById('inAmount').value);
+  const pin=document.getElementById('inPerson');
+  if(!name||!amount||amount<=0){ pin.classList.add('err'); setTimeout(()=>pin.classList.remove('err'),2000); return; }
+
+  const curr = getSelectedCurrency();
+  const payload = {
+    person:   name,
+    type:     S.currentType==='lent'?'lent':'borrowed',
+    amount,
+    status:   document.getElementById('inStatus').value,
+    due_date: document.getElementById('inDue').value||null,
+    category: document.getElementById('inCategory').value,
+    notes:    document.getElementById('inNotes').value.trim()||null,
+    interest: parseFloat(document.getElementById('inInterest').value)||0,
+    currency_code: curr.code,
+    currency_symbol: curr.symbol,
+  };
+
+  const btn=document.getElementById('addModalSaveBtn');
+  btn.disabled=true; btn.innerHTML='<div class="spinner"></div>';
+
+  const eid=document.getElementById('editingId').value;
+  let ok;
+  if(eid){ ok=await dbUpdate(eid,payload); if(ok) showToast('Entry updated!','edit'); }
+  else { ok=await dbInsert(payload); if(ok) showToast('Entry added!','add'); }
+
+  btn.disabled=false; btn.innerHTML='<span class="mi material-icons-round">save</span><span id="addModalBtn">'+(eid?'Save Changes':'Add Entry')+'</span>';
+  if(ok){ closeModal('addModal'); refreshAll(); }
+}
+
+function promptDelete(id){
+  const tx=S.txs.find(t=>t.id===id); if(!tx)return;
+  S.pendingDeleteId=id;
+  document.getElementById('delPersonName').textContent=tx.person;
+  openModal('deleteModal');
+}
+async function confirmDelete(){
+  if(!S.pendingDeleteId)return;
+  const ok=await dbDelete(S.pendingDeleteId);
+  S.pendingDeleteId=null;
+  closeModal('deleteModal');
+  if(ok){ showToast('Entry deleted','delete'); refreshAll(); }
+}
+
+async function markPaid(id){
+  const tx=S.txs.find(t=>t.id===id); if(!tx)return;
+  const ok=await dbUpdate(id,{status:'paid'});
+  if(ok){ showToast(tx.person+' marked as paid ✅','success'); refreshAll(); if(document.getElementById('personDrawer').classList.contains('open')) openPersonDrawer(tx.person); }
+}
+
+async function clearAllData(){
+  if(!sb||!S.user){ S.txs=[]; closeModal('clearModal'); refreshAll(); return; }
+  setSyncDot('syncing');
+  const { error }=await sb.from('transactions').delete().eq('user_id',S.user.id);
+  if(!error){ S.txs=[]; setSyncDot('synced'); setLastSynced(); showToast('All data cleared','delete'); }
+  else{ setSyncDot('error'); showToast('Clear failed','delete'); }
+  closeModal('clearModal'); refreshAll();
+}
+
+async function saveName(){
+  const v=document.getElementById('inName').value.trim(); if(!v)return;
+  S.profile.name=v;
+  await saveProfile({name:v});
+  updateUserUI(); renderSettings();
+  closeModal('nameModal'); showToast('Name updated!','success');
+}
+
+async function selectCurrency(code){
+  S.profile.currency=code;
+  await saveProfile({currency:code});
+  document.querySelectorAll('.currency-opt').forEach(el=>{ el.classList.toggle('selected', el.querySelector('.cname')?.textContent?.startsWith(code)); });
+  showToast('Currency: '+code,'success');
+  renderDashboard();
+}
+
+// ══════════════════════════════════════════════════
+//  UI HELPERS
+// ══════════════════════════════════════════════════
+function updateUserUI(){
+  const name=S.profile.name||'User';
+  document.getElementById('sidebarName').textContent=name;
+  document.getElementById('sidebarAvatar').textContent=ini(name);
+}
+
+function updateNotifications(){
+  const overdue=S.txs.filter(t=>t.status==='overdue');
+  const soon=S.txs.filter(t=>t.status==='active'&&t.due_date&&daysUntil(t.due_date)<=3&&daysUntil(t.due_date)>=0);
+  const notifs=[
+    ...overdue.map(t=>({icon:'⚠️',bg:'rgba(248,113,113,0.15)',text:`<strong>${t.person}</strong> owes you ${fmtC(t.amount, getCurrSymbol(t))} — overdue`,time:'Overdue'})),
+    ...soon.map(t=>({icon:'🔔',bg:'rgba(251,191,36,0.15)',text:`<strong>${t.person}</strong>'s payment of ${fmtC(t.amount, getCurrSymbol(t))} due in ${daysUntil(t.due_date)} days`,time:'Upcoming'})),
+  ];
+  const nb=document.getElementById('notifBadge');
+  nb.style.display=notifs.length?'flex':'none';
+  nb.textContent=notifs.length;
+  document.getElementById('notifList').innerHTML=notifs.length
+    ?notifs.map(n=>`<div class="notif-item"><div class="notif-icon" style="background:${n.bg}">${n.icon}</div><div class="notif-text"><p>${n.text}</p><span>${n.time}</span></div></div>`).join('')
+    :`<div style="text-align:center;padding:32px;color:var(--text3)"><span class="mi material-icons-round" style="font-size:36px;display:block;margin-bottom:8px">notifications_none</span>All clear!</div>`;
+  const bc=document.getElementById('navBadgeTx');
+  bc.textContent=overdue.length; bc.style.display=overdue.length?'':'none';
+  const br=document.getElementById('navBadgeRem');
+  br.textContent=soon.length; br.style.display=soon.length?'':'none';
+}
+
+// ══════════════════════════════════════════════════
+//  DASHBOARD
+// ══════════════════════════════════════════════════
+function calcStats(){
+  const la=S.txs.filter(t=>t.type==='lent'&&t.status!=='paid');
+  const ba=S.txs.filter(t=>t.type==='borrowed'&&t.status!=='paid');
+  const od=S.txs.filter(t=>t.status==='overdue');
+  const pd=S.txs.filter(t=>t.status==='paid');
+  return{tl:la.reduce((s,t)=>s+t.amount,0),tb:ba.reduce((s,t)=>s+t.amount,0),tod:od.reduce((s,t)=>s+t.amount,0),tp:pd.reduce((s,t)=>s+t.amount,0),lc:la.length,bc:ba.length,oc:od.length,pc:pd.length};
+}
+
+function getCurrencyBreakdown(){
+  const map={};
+  S.txs.forEach(tx=>{
+    const code=getCurrCode(tx);
+    const symbol=getCurrSymbol(tx);
+    if(!map[code]) map[code]={code,symbol,owed:0,youOwe:0,collected:0,activeCount:0};
+    if(tx.type==='lent'&&tx.status!=='paid'){ map[code].owed+=tx.amount; map[code].activeCount++; }
+    if(tx.type==='borrowed'&&tx.status!=='paid'){ map[code].youOwe+=tx.amount; map[code].activeCount++; }
+    if(tx.status==='paid') map[code].collected+=tx.amount;
+  });
+  return Object.values(map).sort((a,b)=>(b.owed+b.youOwe)-(a.owed+a.youOwe));
+}
+
+function renderCurrencySummaryCards(){
+  const breakdown=getCurrencyBreakdown();
+  const grid=document.getElementById('currencySummaryGrid');
+  if(!breakdown.length){ grid.innerHTML='<div style="color:var(--text3);font-size:13px;padding:12px">No transactions yet</div>'; return; }
+  grid.innerHTML=breakdown.map(b=>{
+    const bg=CURRENCY_CARD_COLORS[b.code]||CURRENCY_CARD_COLORS.OTHER;
+    return `<div class="glass-card currency-summary-card">
+      <div class="csc-header"><div class="csc-symbol" style="background:${bg}">${b.symbol}</div><div class="csc-code">${b.code}</div></div>
+      <div class="csc-total">${fmtC(b.owed+b.youOwe, b.symbol)}</div>
+      <div class="csc-details">
+        <div class="csc-row"><span>Owed to you</span><span class="val owed">${fmtC(b.owed, b.symbol)}</span></div>
+        <div class="csc-row"><span>You owe</span><span class="val you-owe">${fmtC(b.youOwe, b.symbol)}</span></div>
+        <div class="csc-row"><span>Collected</span><span class="val">${fmtC(b.collected, b.symbol)}</span></div>
+        <div class="csc-row"><span>Active debts</span><span class="val">${b.activeCount}</span></div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderDashboard(){
+  const s=calcStats();const net=s.tl-s.tb;
+  document.getElementById('netValue').textContent=(net>=0?'+':'')+fmt(net);
+  document.getElementById('netValue').className='net-value '+(net>=0?'nv-pos':'nv-neg');
+  document.getElementById('dashLent').textContent=fmt(s.tl);
+  document.getElementById('dashBorrowed').textContent=fmt(s.tb);
+  document.getElementById('dashOverdue').textContent=fmt(s.tod);
+  document.getElementById('stLent').textContent=fmt(s.tl);
+  document.getElementById('stBorrow').textContent=fmt(s.tb);
+  document.getElementById('stOverdue').textContent=fmt(s.tod);
+  document.getElementById('stPaid').textContent=fmt(s.tp);
+  document.getElementById('stLentC').textContent=s.lc+' active';
+  document.getElementById('stBorrowC').textContent=s.bc+' active';
+  document.getElementById('stOverdueC').textContent=s.oc+' entries';
+  document.getElementById('stPaidC').textContent=s.pc+' paid';
+  renderCurrencySummaryCards();
+
+  const recent=S.txs.slice(0,5);
+  document.getElementById('recentActivity').innerHTML=recent.length?recent.map(tx=>`
+    <div class="activity-item">
+      <div class="avatar" style="background:${ac(tx.person)}">${ini(tx.person)}<div class="avatar-status ${tx.status==='active'?'s-online':tx.status==='overdue'?'s-away':'s-off'}"></div></div>
+      <div class="activity-info"><div class="activity-name">${tx.person}</div><div class="activity-desc">${tx.type==='lent'?'You lent':'You borrowed'} · ${tx.category} · <span class="pill pp" style="font-size:9px;padding:1px 6px">${getCurrCode(tx)}</span></div></div>
+      <div class="activity-amount"><div class="amount-value ${tx.type==='lent'?'av-pos':'av-neg'}">${tx.type==='lent'?'+':'-'}${fmtC(tx.amount, getCurrSymbol(tx))}</div><div class="amount-date">${relD(tx.created_at||tx.date||new Date())}</div></div>
+    </div>`).join(''):`<div class="empty-state"><span class="mi material-icons-round">receipt_long</span><h3>No transactions yet</h3><p>Add your first entry to get started</p></div>`;
+
+  const debtors=S.txs.filter(t=>t.type==='lent'&&t.status!=='paid').sort((a,b)=>b.amount-a.amount).slice(0,5);
+  const mx=debtors[0]?.amount||1;
+  document.getElementById('topDebtors').innerHTML=debtors.length?debtors.map(tx=>`
+    <div class="activity-item">
+      <div class="avatar" style="background:${ac(tx.person)}">${ini(tx.person)}</div>
+      <div class="activity-info"><div class="activity-name">${tx.person}</div><div class="activity-desc">Due: ${tx.due_date?fmtD(tx.due_date):'No date'}</div>
+        <div class="progress-bar"><div class="progress-fill" style="width:${(tx.amount/mx*100).toFixed(0)}%;background:${tx.status==='overdue'?'linear-gradient(90deg,var(--red),#fca5a5)':'linear-gradient(90deg,var(--accent),var(--accent2))'}"></div></div>
+      </div>
+      <div class="activity-amount"><div class="amount-value av-pos">${fmtC(tx.amount, getCurrSymbol(tx))}</div><span class="status-chip ${tx.status==='overdue'?'chip-overdue':'chip-active'}" style="font-size:10px;padding:2px 8px">${tx.status}</span></div>
+    </div>`).join(''):`<div class="empty-state"><span class="mi material-icons-round">people</span><h3>No debtors</h3><p>Lend money to see top debtors</p></div>`;
+
+  // Donut
+  const cm={};S.txs.forEach(t=>{cm[t.category]=(cm[t.category]||0)+t.amount;});
+  const cats=Object.entries(cm);const tot=cats.reduce((s,[,v])=>s+v,0);
+  document.getElementById('donutTotal').textContent=fmt(tot);
+  document.getElementById('donutLegend').innerHTML=cats.map(([cat,val],i)=>`
+    <div class="dli"><span class="label"><span class="legend-bar" style="background:${CAT_COLORS[i%4]}"></span>${cat.charAt(0).toUpperCase()+cat.slice(1)}</span><span class="val" style="color:${CAT_COLORS[i%4]}">${fmt(val)}</span></div>`).join('');
+  if(S.donutChart) S.donutChart.destroy();
+  const dc=document.getElementById('donutChart').getContext('2d');
+  S.donutChart=new Chart(dc,{type:'doughnut',data:{labels:cats.map(([c])=>c),datasets:[{data:cats.map(([,v])=>v),backgroundColor:CAT_COLORS.map(c=>c+'cc'),borderColor:CAT_COLORS,borderWidth:2,hoverOffset:10}]},options:{responsive:true,maintainAspectRatio:false,cutout:'72%',plugins:{legend:{display:false},tooltip:{backgroundColor:'rgba(12,17,32,0.97)',borderColor:'rgba(255,255,255,0.1)',borderWidth:1,padding:12}}}});
+  updateNotifications();
+  initFlowChart();
+}
+
+// ══════════════════════════════════════════════════
+//  TRANSACTIONS
+// ══════════════════════════════════════════════════
+let txFilter='all';
+function filterTx(el,f){ document.querySelectorAll('#txChips .chip').forEach(c=>c.classList.remove('active')); el.classList.add('active'); txFilter=f; renderTransactions(); }
+function filterByCurrency(el, code){ document.querySelectorAll('.cur-filter-chip').forEach(c=>c.classList.remove('active')); el.classList.add('active'); S.currencyFilter=code; renderTransactions(); }
+function buildCurrencyFilterChips(){
+  const codes=new Set(); S.txs.forEach(tx=>codes.add(getCurrCode(tx)));
+  const container=document.getElementById('currencyFilterChips');
+  if(!container) return;
+  let html='<span class="cur-filter-chip '+(S.currencyFilter==='all'?'active':'')+'" onclick="filterByCurrency(this,\'all\')">All Currencies</span>';
+  codes.forEach(code=>{ const fc=FORM_CURRENCIES.find(c=>c.code===code); html+=`<span class="cur-filter-chip ${S.currencyFilter===code?'active':''}" onclick="filterByCurrency(this,'${code}')">${fc?fc.symbol:code} ${code}</span>`; });
+  container.innerHTML=html;
+}
+function renderTransactions(data){
+  buildCurrencyFilterChips();
+  let list=data||[...S.txs];
+  if(!data){
+    if(txFilter==='lent') list=list.filter(t=>t.type==='lent');
+    else if(txFilter==='borrowed') list=list.filter(t=>t.type==='borrowed');
+    else if(txFilter==='paid') list=list.filter(t=>t.status==='paid');
+    else if(txFilter==='overdue') list=list.filter(t=>t.status==='overdue');
+  }
+  if(S.currencyFilter!=='all') list=list.filter(t=>getCurrCode(t)===S.currencyFilter);
+  const sq=(document.getElementById('txDebtorSearch')?.value||'').toLowerCase().trim();
+  if(sq) list=list.filter(t=>t.person.toLowerCase().includes(sq)||(t.notes&&t.notes.toLowerCase().includes(sq)));
+  const sv=document.getElementById('txSortSelect')?.value||'date-desc';
+  if(sv==='date-asc') list.sort((a,b)=>new Date(a.created_at||0)-new Date(b.created_at||0));
+  else if(sv==='amount-desc') list.sort((a,b)=>b.amount-a.amount);
+  else if(sv==='amount-asc') list.sort((a,b)=>a.amount-b.amount);
+  else if(sv==='name-asc') list.sort((a,b)=>a.person.localeCompare(b.person));
+  else if(sv==='name-desc') list.sort((a,b)=>b.person.localeCompare(a.person));
+  else list.sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0));
+  document.getElementById('txBody').innerHTML=list.length?list.map(tx=>`
+    <tr>
+      <td><div class="td-an"><div class="td-av" style="background:${ac(tx.person)}">${ini(tx.person)}</div><div><div style="font-weight:600;font-size:13px">${tx.person}</div><div style="font-size:10px;color:var(--text3)">${tx.category}</div></div></div></td>
+      <td><span style="font-weight:700;color:${tx.type==='lent'?'var(--green)':'var(--red)'}">${tx.type==='lent'?'+':'-'}${fmtC(tx.amount, getCurrSymbol(tx))}</span><div style="font-size:9px;color:var(--text3);margin-top:1px">${getCurrCode(tx)}</div>${tx.interest?`<div style="font-size:10px;color:var(--text3)">${tx.interest}%/mo</div>`:''}</td>
+      <td><span class="status-chip ${tx.type==='lent'?'chip-paid':'chip-overdue'}">${tx.type==='lent'?'↑ Lent':'↓ Borrowed'}</span></td>
+      <td><span class="status-chip ${tx.status==='paid'?'chip-paid':tx.status==='overdue'?'chip-overdue':'chip-active'}">${tx.status.charAt(0).toUpperCase()+tx.status.slice(1)}</span></td>
+      <td style="color:${tx.status==='overdue'?'var(--red)':'var(--text2)'};font-size:12px">${tx.due_date?fmtD(tx.due_date):'—'}</td>
+      <td style="color:var(--text2);font-size:12px;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${tx.notes||'—'}</td>
+      <td style="text-align:right"><div class="row-actions">
+        ${tx.status!=='paid'?`<button class="row-btn rb-paid" onclick="markPaid('${tx.id}');event.stopPropagation()" title="Mark Paid"><span class="mi material-icons-round">check_circle</span></button>`:''}
+        <button class="row-btn rb-edit" onclick="openEditModal('${tx.id}');event.stopPropagation()" title="Edit"><span class="mi material-icons-round">edit</span></button>
+        <button class="row-btn rb-del" onclick="promptDelete('${tx.id}');event.stopPropagation()" title="Delete"><span class="mi material-icons-round">delete</span></button>
+      </div></td>
+    </tr>`).join('')
+    :`<tr><td colspan="7" style="text-align:center;padding:48px;color:var(--text3)"><span class="mi material-icons-round" style="font-size:40px;display:block;margin-bottom:10px">receipt_long</span>No transactions found</td></tr>`;
+}
+
+// ══════════════════════════════════════════════════
+//  PEOPLE
+// ══════════════════════════════════════════════════
+function buildPeopleMap(){
+  const m={};
+  S.txs.forEach(tx=>{
+    if(!m[tx.person]) m[tx.person]={name:tx.person,lent:0,borrowed:0,category:tx.category,txs:[]};
+    if(tx.type==='lent'&&tx.status!=='paid') m[tx.person].lent+=tx.amount;
+    if(tx.type==='borrowed'&&tx.status!=='paid') m[tx.person].borrowed+=tx.amount;
+    m[tx.person].txs.push(tx);
+  });
+  return Object.values(m);
+}
+let peopleFilter='all';
+function filterPeople(el,f){ document.querySelectorAll('#peopleChips .chip').forEach(c=>c.classList.remove('active')); el.classList.add('active'); peopleFilter=f; renderPeople(); }
+function renderPeople(){
+  let people=buildPeopleMap();
+  if(peopleFilter==='debtors') people=people.filter(p=>p.lent>0);
+  else if(peopleFilter==='creditors') people=people.filter(p=>p.borrowed>0);
+  else if(peopleFilter==='settled') people=people.filter(p=>p.lent===0&&p.borrowed===0);
+  document.getElementById('peopleGrid').innerHTML=people.length?people.map(p=>`
+    <div class="glass-card person-card" onclick="openPersonDrawer('${p.name.replace(/'/g,"\\'")}')">
+      <div class="person-card-header">
+        <div class="person-avatar" style="background:${ac(p.name)}">${ini(p.name)}</div>
+        <div style="flex:1"><div class="person-name">${p.name}</div><div class="person-rel">${p.category.charAt(0).toUpperCase()+p.category.slice(1)} · ${p.txs.length} tx</div></div>
+        <span class="pill ${p.lent>p.borrowed?'pg':p.borrowed>p.lent?'pr':'pb'}" style="font-size:10px;padding:3px 9px">${p.lent>p.borrowed?'Owes you':p.borrowed>p.lent?'You owe':'Settled'}</span>
+      </div>
+      <div class="person-amounts">
+        <div class="pai"><div class="pai-label">They Owe</div><div class="pai-val" style="color:var(--green)">${fmt(p.lent)}</div></div>
+        <div class="pai"><div class="pai-label">You Owe</div><div class="pai-val" style="color:var(--red)">${fmt(p.borrowed)}</div></div>
+      </div>
+    </div>`).join('')
+    :`<div style="grid-column:1/-1" class="empty-state"><span class="mi material-icons-round">people_outline</span><h3>No people yet</h3><p>Add transactions to see contacts here</p></div>`;
+}
+
+function openPersonDrawer(name){
+  const pm=buildPeopleMap(); const p=pm.find(x=>x.name===name); if(!p)return;
+  const net=p.lent-p.borrowed;
+  document.getElementById('drawerHeader').innerHTML=`
+    <div class="drawer-person-hero">
+      <div class="drawer-avatar" style="background:${ac(p.name)}">${ini(p.name)}</div>
+      <div><div class="drawer-person-name">${p.name}</div>
+        <div style="font-size:13px;color:var(--text2);margin-top:2px">${p.category.charAt(0).toUpperCase()+p.category.slice(1)} · ${p.txs.length} transaction${p.txs.length!==1?'s':''}</div>
+        <div style="margin-top:6px"><span class="pill ${net>0?'pg':net<0?'pr':'pb'}">${net>0?'Owes you '+fmt(net):net<0?'You owe '+fmt(-net):'All settled ✅'}</span></div>
+      </div>
+    </div>`;
+  document.getElementById('drawerBody').innerHTML=`
+    <div class="drawer-stats">
+      <div class="ds"><div class="ds-label">They Owe</div><div class="ds-val" style="color:var(--green)">${fmt(p.lent)}</div></div>
+      <div class="ds"><div class="ds-label">You Owe</div><div class="ds-val" style="color:var(--red)">${fmt(p.borrowed)}</div></div>
+      <div class="ds"><div class="ds-label">Total Txs</div><div class="ds-val">${p.txs.length}</div></div>
+    </div>
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
+      <div style="font-size:14px;font-weight:600">Transaction History</div>
+      <button class="btn btn-primary" style="padding:6px 13px;font-size:12px" onclick="closeDrawer();openAddModal()"><span class="mi material-icons-round" style="font-size:13px">add</span>Add</button>
+    </div>
+    <div class="timeline">
+      ${p.txs.sort((a,b)=>new Date(b.created_at||b.date)-new Date(a.created_at||a.date)).map(tx=>`
+        <div class="tl-item">
+          <div class="tl-left"><div class="tl-dot" style="background:${tx.type==='lent'?'var(--green)':'var(--red)'};border-color:${tx.type==='lent'?'var(--green)':'var(--red)'}"></div><div class="tl-line"></div></div>
+          <div class="tl-content">
+            <div class="tl-header"><div class="tl-title">${tx.type==='lent'?'Lent':'Borrowed'} <span class="pill pp" style="font-size:9px;padding:1px 5px">${getCurrCode(tx)}</span></div><div class="tl-amount" style="color:${tx.type==='lent'?'var(--green)':'var(--red)'}">${tx.type==='lent'?'+':'-'}${fmtC(tx.amount, getCurrSymbol(tx))}</div></div>
+            <div class="tl-desc">${tx.notes||'No notes'}</div>
+            <div class="tl-date">${fmtD(tx.created_at||tx.date)}${tx.due_date?' · Due: '+fmtD(tx.due_date):''}</div>
+            <div class="tl-chips"><span class="status-chip ${tx.status==='paid'?'chip-paid':tx.status==='overdue'?'chip-overdue':'chip-active'}" style="font-size:10px;padding:2px 8px">${tx.status}</span>${tx.interest?`<span class="pill py" style="font-size:10px">${tx.interest}%/mo</span>`:''}</div>
+            <div class="tl-acts">
+              ${tx.status!=='paid'?`<button class="btn btn-success" style="padding:5px 11px;font-size:11px" onclick="markPaid('${tx.id}')"><span class="mi material-icons-round" style="font-size:12px">check</span>Paid</button>`:''}
+              <button class="btn btn-ghost" style="padding:5px 11px;font-size:11px" onclick="closeDrawer();openEditModal('${tx.id}')"><span class="mi material-icons-round" style="font-size:12px">edit</span>Edit</button>
+              <button class="btn btn-danger" style="padding:5px 11px;font-size:11px" onclick="promptDelete('${tx.id}');closeDrawer()"><span class="mi material-icons-round" style="font-size:12px">delete</span>Del</button>
+            </div>
+          </div>
+        </div>`).join('')}
+    </div>`;
+  openDrawer();
+}
+
+// ══════════════════════════════════════════════════
+//  ANALYTICS
+// ══════════════════════════════════════════════════
+function renderAnalytics(){
+  const tx=S.txs;const allL=tx.filter(t=>t.type==='lent');const pd=tx.filter(t=>t.status==='paid');const act=tx.filter(t=>t.status==='active');
+  const avg=tx.length?tx.reduce((s,t)=>s+t.amount,0)/tx.length:0;
+  const rate=allL.length?pd.filter(t=>t.type==='lent').length/allL.length*100:0;
+  document.getElementById('avgLoan').textContent=fmt(avg);
+  document.getElementById('recovRate').textContent=rate.toFixed(0)+'%';
+  document.getElementById('recovBar').style.width=rate+'%';
+  document.getElementById('activeCount').textContent=act.length;
+  document.getElementById('activeBar').style.width=Math.min(100,(act.length/Math.max(tx.length,1)*100))+'%';
+  const cm={};tx.forEach(t=>{cm[t.category]=(cm[t.category]||0)+t.amount;});
+  const cats=Object.entries(cm).sort((a,b)=>b[1]-a[1]);const tot=cats.reduce((s,[,v])=>s+v,0)||1;
+  document.getElementById('catBreakdown').innerHTML=cats.map(([cat,val],i)=>`
+    <div style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px"><span style="text-transform:capitalize;font-weight:500">${cat}</span><span style="font-weight:700">${fmt(val)}</span></div>
+    <div class="progress-bar"><div class="progress-fill" style="width:${(val/tot*100).toFixed(0)}%;background:${CAT_COLORS[i%4]}"></div></div></div>`).join('');
+  document.getElementById('analyticsTimeline').innerHTML=tx.slice(0,8).map(t=>`
+    <div class="tl-item"><div class="tl-left"><div class="tl-dot" style="background:${t.type==='lent'?'var(--green)':'var(--red)'};border-color:${t.type==='lent'?'var(--green)':'var(--red)'}"></div><div class="tl-line"></div></div>
+    <div class="tl-content"><div class="tl-header"><div class="tl-title">${t.type==='lent'?'Lent to':'Borrowed from'} ${t.person}</div><div class="tl-amount" style="color:${t.type==='lent'?'var(--green)':'var(--red)'}">${fmt(t.amount)}</div></div>
+    <div class="tl-desc">${t.notes||'No notes'}</div><div class="tl-date">${fmtD(t.created_at||t.date)}</div></div></div>`).join('');
+}
+function renderMonthChart(){
+  const ex=Chart.getChart('monthChart'); if(ex) ex.destroy();
+  // Build real monthly data from transactions
+  const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const now=new Date(); const lentData=[]; const borData=[];
+  for(let i=5;i>=0;i--){
+    const d=new Date(now.getFullYear(),now.getMonth()-i,1);
+    const key=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+    const mTxs=S.txs.filter(t=>(t.created_at||t.date||'').startsWith(key));
+    lentData.push(mTxs.filter(t=>t.type==='lent').reduce((s,t)=>s+t.amount,0));
+    borData.push(mTxs.filter(t=>t.type==='borrowed').reduce((s,t)=>s+t.amount,0));
+  }
+  const labels=Array.from({length:6},(_,i)=>{ const d=new Date(now.getFullYear(),now.getMonth()-5+i,1); return months[d.getMonth()]; });
+  const ctx=document.getElementById('monthChart').getContext('2d');
+  new Chart(ctx,{type:'bar',data:{labels,datasets:[{label:'Lent',data:lentData,backgroundColor:'rgba(167,139,250,0.75)',borderRadius:8,borderSkipped:false},{label:'Borrowed',data:borData,backgroundColor:'rgba(248,113,113,0.6)',borderRadius:8,borderSkipped:false}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'top',labels:{usePointStyle:true,pointStyle:'circle',padding:14,font:{size:11},color:'rgba(240,244,255,0.55)'}}},scales:{x:{grid:{display:false},ticks:{color:'rgba(240,244,255,0.4)'}},y:{grid:{color:'rgba(255,255,255,0.04)'},ticks:{color:'rgba(240,244,255,0.4)',callback:v=>sym()+v.toLocaleString()}}}}});
+}
+
+// ══════════════════════════════════════════════════
+//  REMINDERS
+// ══════════════════════════════════════════════════
+function renderReminders(){
+  const upcoming=S.txs.filter(t=>t.status==='active'&&t.due_date).sort((a,b)=>new Date(a.due_date)-new Date(b.due_date));
+  const overdue=S.txs.filter(t=>t.status==='overdue');
+  document.getElementById('remindersList').innerHTML=upcoming.length?upcoming.map(tx=>{
+    const d=daysUntil(tx.due_date); const col=d<=3?'var(--red)':d<=7?'var(--yellow)':'var(--green)';
+    return`<div class="reminder-item">
+      <div class="days-badge" style="background:${col}22;color:${col};border:1px solid ${col}44">${d<0?'LATE':d===0?'TODAY':d+'d'}</div>
+      <div class="avatar" style="background:${ac(tx.person)}">${ini(tx.person)}</div>
+      <div style="flex:1"><div style="font-weight:600;font-size:14px">${tx.person}</div><div style="font-size:12px;color:var(--text2)">${tx.type==='lent'?'Owes you':'You owe'} ${fmtC(tx.amount, getCurrSymbol(tx))} <span class="pill pp" style="font-size:9px;padding:1px 5px">${getCurrCode(tx)}</span> · Due ${fmtD(tx.due_date)}</div></div>
+      <button class="btn btn-success" style="padding:5px 12px;font-size:12px" onclick="markPaid('${tx.id}')"><span class="mi material-icons-round" style="font-size:13px">check</span>Paid</button>
+    </div>`;}).join(''):`<div class="empty-state"><span class="mi material-icons-round">event_available</span><h3>No upcoming dues</h3></div>`;
+  document.getElementById('overdueList').innerHTML=overdue.length?overdue.map(tx=>`
+    <div class="reminder-item">
+      <div class="days-badge" style="background:rgba(248,113,113,0.15);color:var(--red);border:1px solid rgba(248,113,113,0.3)">LATE</div>
+      <div class="avatar" style="background:${ac(tx.person)}">${ini(tx.person)}</div>
+      <div style="flex:1"><div style="font-weight:600;font-size:14px">${tx.person}</div><div style="font-size:12px;color:var(--text2)">${fmtC(tx.amount, getCurrSymbol(tx))} <span class="pill pp" style="font-size:9px;padding:1px 5px">${getCurrCode(tx)}</span> · ${tx.notes||''}</div></div>
+      <div style="display:flex;gap:7px">
+        <button class="btn btn-success" style="padding:5px 11px;font-size:12px" onclick="markPaid('${tx.id}')"><span class="mi material-icons-round" style="font-size:13px">check</span>Paid</button>
+        <button class="btn btn-danger" style="padding:5px 11px;font-size:12px" onclick="promptDelete('${tx.id}')"><span class="mi material-icons-round" style="font-size:13px">delete</span></button>
+      </div>
+    </div>`).join(''):`<div class="empty-state"><span class="mi material-icons-round">celebration</span><h3>No overdue! 🎉</h3></div>`;
+}
+
+// ══════════════════════════════════════════════════
+//  SETTINGS
+// ══════════════════════════════════════════════════
+function renderSettings(){
+  document.getElementById('settingName').textContent=S.profile.name||'—';
+  document.getElementById('settingEmail').textContent=S.profile.email||S.user?.email||'—';
+  document.getElementById('inName').value=S.profile.name||'';
+  document.getElementById('currencyGrid').innerHTML=CURRENCIES.map(c=>`
+    <div class="currency-opt ${S.profile.currency===c.code?'selected':''}" onclick="selectCurrency('${c.code}')">
+      <span class="symbol">${c.symbol}</span><span class="cname">${c.code} — ${c.name}</span>
+    </div>`).join('');
+}
+
+// ══════════════════════════════════════════════════
+//  SEARCH
+// ══════════════════════════════════════════════════
+function handleSearch(q){
+  if(!q.trim()){ if(document.getElementById('page-transactions').classList.contains('active')) renderTransactions(); return; }
+  const lo=q.toLowerCase();
+  const results=S.txs.filter(t=>t.person.toLowerCase().includes(lo)||(t.notes&&t.notes.toLowerCase().includes(lo))||t.amount.toString().includes(lo)||t.category.toLowerCase().includes(lo));
+  navigate('transactions'); renderTransactions(results);
+}
+
+// ══════════════════════════════════════════════════
+//  EXPORT
+// ══════════════════════════════════════════════════
+function exportCSV(){
+  const h=['ID','Person','Type','Amount','Currency','Status','Due Date','Category','Notes','Created'];
+  const rows=S.txs.map(t=>[t.id,t.person,t.type,t.amount,S.profile.currency,t.status,t.due_date||'',t.category,(t.notes||'').replace(/,/g,';'),t.created_at||t.date||'']);
+  const csv=[h,...rows].map(r=>r.join(',')).join('\n');
+  const a=document.createElement('a'); a.href='data:text/csv,'+encodeURIComponent(csv); a.download='debtflow.csv'; a.click();
+  showToast('CSV exported!','success');
+}
+
+// ══════════════════════════════════════════════════
+//  CHARTS
+// ══════════════════════════════════════════════════
+Chart.defaults.color='rgba(240,244,255,0.4)';
+Chart.defaults.borderColor='rgba(255,255,255,0.06)';
+Chart.defaults.font.family='DM Sans';
+
+function initFlowChart(){
+  if(S.flowChart) S.flowChart.destroy();
+  const ctx=document.getElementById('flowChart').getContext('2d');
+  const lg=ctx.createLinearGradient(0,0,0,195); lg.addColorStop(0,'rgba(167,139,250,0.28)'); lg.addColorStop(1,'rgba(167,139,250,0)');
+  const rg=ctx.createLinearGradient(0,0,0,195); rg.addColorStop(0,'rgba(52,211,153,0.28)'); rg.addColorStop(1,'rgba(52,211,153,0)');
+  const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const now=new Date(); const lD=[]; const rD=[];
+  for(let i=5;i>=0;i--){
+    const d=new Date(now.getFullYear(),now.getMonth()-i,1);
+    const key=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+    const mTxs=S.txs.filter(t=>(t.created_at||t.date||'').startsWith(key));
+    lD.push(mTxs.filter(t=>t.type==='lent').reduce((s,t)=>s+t.amount,0));
+    rD.push(mTxs.filter(t=>t.status==='paid').reduce((s,t)=>s+t.amount,0));
+  }
+  const labels=Array.from({length:6},(_,i)=>{ const d=new Date(now.getFullYear(),now.getMonth()-5+i,1); return months[d.getMonth()]; });
+  S.flowChart=new Chart(ctx,{type:'line',data:{labels,datasets:[{label:'Lent',data:lD,borderColor:'#a78bfa',backgroundColor:lg,borderWidth:2.5,fill:true,tension:0.4,pointRadius:4,pointHoverRadius:7,pointBackgroundColor:'#a78bfa'},{label:'Received',data:rD,borderColor:'#34d399',backgroundColor:rg,borderWidth:2.5,fill:true,tension:0.4,pointRadius:4,pointHoverRadius:7,pointBackgroundColor:'#34d399'}]},options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{display:false},tooltip:{backgroundColor:'rgba(12,17,32,0.97)',borderColor:'rgba(255,255,255,0.1)',borderWidth:1,padding:13,callbacks:{label:c=>` ${c.dataset.label}: ${sym()}${c.raw.toLocaleString()}`}}},scales:{x:{grid:{display:false},ticks:{font:{size:11}}},y:{grid:{color:'rgba(255,255,255,0.04)'},ticks:{font:{size:11},callback:v=>sym()+v.toLocaleString()}}}}});
+}
+
+// ══════════════════════════════════════════════════
+//  TOAST
+// ══════════════════════════════════════════════════
+function showToast(msg,type='add'){
+  const icons={add:'add_circle',edit:'edit',delete:'delete',success:'check_circle'};
+  const cols={add:'var(--accent2)',edit:'var(--blue)',delete:'var(--red)',success:'var(--green)'};
+  const t=document.createElement('div');
+  t.style.cssText='background:rgba(12,17,32,0.98);border:1px solid var(--border2);backdrop-filter:blur(24px);color:var(--text);padding:11px 16px;border-radius:13px;font-size:13px;font-weight:500;display:flex;align-items:center;gap:8px;box-shadow:var(--shadow-lg);transform:translateX(30px);opacity:0;transition:all 0.3s cubic-bezier(0.4,0,0.2,1);max-width:280px;';
+  t.innerHTML=`<span class="mi material-icons-round" style="color:${cols[type]||cols.add};font-size:17px">${icons[type]||'check_circle'}</span>${msg}`;
+  document.getElementById('toastContainer').appendChild(t);
+  requestAnimationFrame(()=>{ t.style.opacity='1'; t.style.transform='translateX(0)'; });
+  setTimeout(()=>{ t.style.opacity='0'; t.style.transform='translateX(30px)'; setTimeout(()=>t.remove(),400); },3000);
+}
+
+// ══════════════════════════════════════════════════
+//  REFRESH ALL
+// ══════════════════════════════════════════════════
+function refreshAll(){
+  const active=document.querySelector('.page.active')?.id?.replace('page-','');
+  if(active==='dashboard') renderDashboard();
+  if(active==='transactions') renderTransactions();
+  if(active==='people') renderPeople();
+  if(active==='analytics'){ renderAnalytics(); renderMonthChart(); }
+  if(active==='reminders') renderReminders();
+  updateNotifications();
+}
+
+// ── BOOT ──
+window.addEventListener('load', boot);
+</script>
+</body>
+</html>
